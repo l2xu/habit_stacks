@@ -138,11 +138,12 @@ function FormingBlock({ block, geo, pal }: { block: BlockVM; geo: BoxGeometry; p
   ]
   const stones = Math.min(MASONRY.length, block.stones ?? 0)
   const wobbling = block.wobbling ?? false
-  // Der Würfel für heute: als pulsierende Lücke, solange der Block heute noch offen ist.
-  const open = !block.doneToday && !block.upcoming
-  const slot = open ? MASONRY[stones] : undefined
-  // Alle Würfel da, der letzte Tag fehlt noch: Dann pulsiert der ganze Kasten.
-  const lastDay = open && !slot
+  // Die Würfel für heute als pulsierende Lücken, solange der Block heute noch offen ist (mit Rhythmus mehrere).
+  const open = !block.doneToday && !block.upcoming && !block.rest
+  const gain = Math.max(1, block.stonesPerCheck ?? 1)
+  const slots = open ? MASONRY.slice(stones, stones + gain) : []
+  // Das Häkchen heute macht ihn fest: Dann pulsiert der ganze Kasten.
+  const lastDay = open && (block.stones ?? 0) + gain >= (block.formationTarget ?? MASONRY.length + 1)
   // Würfel, die nach dem ersten Rendern dazukommen (gerade erledigt), fallen sichtbar ein.
   const [initialCount] = useState(stones)
   const settled = useMemo(() => MASONRY.slice(0, Math.min(stones, initialCount)), [stones, initialCount])
@@ -179,16 +180,13 @@ function FormingBlock({ block, geo, pal }: { block: BlockVM; geo: BoxGeometry; p
               <Stone geo={stoneGeo(geo, piece)} pal={pal} />
             </motion.g>
           ))}
-          {slot && (
+          {slots.length > 0 && (
             <Loop loop={GHOST.slotPulse(wobbling)}>
-              <polygon
-                points={toPoints(stoneGeo(geo, slot).outline)}
-                fill="#fff"
-                fillOpacity={0.45}
-                stroke={wobbling ? WORLD.danger : WORLD.ink}
-                strokeWidth={1.25}
-                strokeDasharray="2.5 2"
-              />
+              <g fill="#fff" fillOpacity={0.45} stroke={wobbling ? WORLD.danger : WORLD.ink} strokeWidth={1.25} strokeDasharray="2.5 2">
+                {slots.map((slot, k) => (
+                  <polygon key={k} points={toPoints(stoneGeo(geo, slot).outline)} />
+                ))}
+              </g>
             </Loop>
           )}
 

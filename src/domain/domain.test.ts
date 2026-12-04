@@ -76,8 +76,13 @@ describe('Persistenz-Format', () => {
   it('lehnt Unsinn und ältere Versionen ab und überschreibt nie neuere', () => {
     expect(validateState(null)).toEqual({ ok: false, reason: 'invalid' })
     expect(validateState({ ...createEmptyState(), towers: [] })).toEqual({ ok: false, reason: 'invalid' })
-    expect(validateState({ ...createEmptyState(), schemaVersion: SCHEMA_VERSION - 1 })).toEqual({ ok: false, reason: 'invalid' })
+    expect(validateState({ ...createEmptyState(), schemaVersion: 6 })).toEqual({ ok: false, reason: 'invalid' })
     expect(validateState({ ...createEmptyState(), schemaVersion: SCHEMA_VERSION + 1 })).toEqual({ ok: false, reason: 'newer' })
+  })
+
+  it('liest Version 7 (ohne Rhythmen) weiter und speichert sie künftig als aktuelle Version', () => {
+    const r = validateState({ ...createFixtureWorld('2026-03-10'), schemaVersion: 7 })
+    expect(r.ok && r.state.schemaVersion).toBe(SCHEMA_VERSION)
   })
 
   it('nimmt die Regeln immer aus dem Code, nie aus dem Speicher', () => {

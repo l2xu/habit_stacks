@@ -1,9 +1,11 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { useEffect, useState } from 'react'
-import type { BlockVM, FocusSession, TowerVM } from '@/domain/types'
+import type { BlockVM, FocusSession, ISODate, TowerVM } from '@/domain/types'
 import { plainTitle } from '@/features/editor/blockDraft'
+import { capitalize, comingDay, missedDay } from '@/features/news/news'
 import { streakLabel } from '@/features/streak/streak'
 import { BlockThumb } from '@/features/world/BlockThumb'
+import { useToday } from '@/hooks/useToday'
 import { PixelButton } from '@/ui/PixelButton'
 import { PixelIcon } from '@/ui/PixelIcon'
 import { FLAME, SKIP, TROPHY } from '@/ui/sprites'
@@ -13,6 +15,23 @@ import { TimerAction } from './TimerAction'
 
 /** Fällt morgen ab, wenn er heute übersprungen wird (letzter Tag vor dem Abfallen). */
 const fallsIfSkipped = (b: BlockVM) => b.fallIn === 1
+
+/** Heute nicht dran: „„Lesen“ übersprungen – Ruhetag, erst am Donnerstag wieder dran.“ */
+function restNote(b: BlockVM, today: ISODate): string {
+  const name = `„${plainTitle(b.title)}“`
+  if (b.upcoming) return `${name} startet erst morgen.`
+  return `${name} übersprungen – Ruhetag${b.nextDue ? `, erst ${comingDay(b.nextDue, today)} wieder dran` : ''}.`
+}
+
+/** Blöcke mit Ruhetag direkt unter dem aktiven Schritt – die Kette ist gerade an ihnen vorbeigegangen. */
+function restBelow(tower: TowerVM, session: FocusSession): BlockVM[] {
+  const out: BlockVM[] = []
+  for (let i = session.activeIndex - 1; i >= 0 && session.steps[i]?.status === 'rest'; i--) {
+    const b = tower.blocks.find((x) => x.id === session.steps[i]!.habitId)
+    if (b) out.unshift(b)
+  }
+  return out
+}
 
 interface FocusSheetProps {
   tower: TowerVM
@@ -54,9 +73,14 @@ export function FocusSheet(props: FocusSheetProps) {
 }
 
 function ActiveStep({ tower, session, now, onComplete, onSkip, onStartTimer, onPauseTimer }: FocusSheetProps) {
+  const today = useToday()
   const step = session.steps[session.activeIndex]
   const block = tower.blocks.find((b) => b.id === step?.habitId)
   if (!step || !block) return null
+  // Zählt nur, was heute dran ist.
+  const total = session.steps.filter((s) => s.status !== 'rest').length
+  const position = session.steps.slice(0, session.activeIndex + 1).filter((s) => s.status !== 'rest').length
+  const resting = restBelow(tower, session)
 
   return (
     <div className="flex min-h-[244px] flex-col">
@@ -67,7 +91,11 @@ function ActiveStep({ tower, session, now, onComplete, onSkip, onStartTimer, onP
           <h2 className="mt-1.5 text-[24px] leading-tight font-semibold">{plainTitle(block.title)}</h2>
           {block.visual === 'forming' &&
             (block.wobbling ? (
-              <p className="mt-0.5 text-[14px] font-semibold text-brick">Gestern verpasst – heute retten!</p>
+              <p className="mt-0.5 text-[14px] font-semibold text-brick">{capitalize(missedDay(block.prevDue, today))} verpasst – heute retten!</p>
+            ) : block.stonesPerCheck ? (
+              <p className="mt-0.5 text-[14px] text-ink-soft">
+                Verfestigung: {block.stones} von {block.formationTarget} · +{block.stonesPerCheck} Würfel
+              </p>
             ) : (
               <p className="mt-0.5 text-[14px] text-ink-soft">
                 Verfestigung: Tag {block.stones} von {block.formationTarget}
@@ -82,10 +110,15 @@ function ActiveStep({ tower, session, now, onComplete, onSkip, onStartTimer, onP
             <p className="mt-0.5 text-[14px] text-ink-soft">Zuletzt nicht erledigt – fehlt er heute wieder, bröckelt er.</p>
           )}
         </div>
-        <span className="font-micro text-[12px] leading-none text-ink-soft" aria-label={`Block ${session.activeIndex + 1} von ${session.steps.length}`}>
-          {session.activeIndex + 1}/{session.steps.length}
+        <span className="font-micro text-[12px] leading-none text-ink-soft" aria-label={`Block ${position} von ${total}`}>
+          {position}/{total}
         </span>
       </div>
+      {resting.map((b) => (
+        <p key={b.id} className="mt-2 text-[14px] leading-snug text-ink-soft">
+          {restNote(b, today)}
+        </p>
+      ))}
 
       <div className="mt-4">
         {step.timer ? (
@@ -125,8 +158,10 @@ function SkipButton({ confirm, onSkip }: { confirm: boolean; onSkip: () => void 
 }
 
 function Summary({ tower, session, onClose }: FocusSheetProps) {
+  const today = useToday()
   const done = session.steps.filter((s) => s.status === 'done').length
-  const total = session.steps.length
+  const total = session.steps.filter((s) => s.status !== 'rest').length
+  const resting = session.steps.filter((s) => s.status === 'rest').flatMap((s) => tower.blocks.find((b) => b.id === s.habitId) ?? [])
   const skippedBlocks = session.steps.filter((s) => s.status === 'skipped').flatMap((s) => tower.blocks.find((b) => b.id === s.habitId) ?? [])
   const skipped = skippedBlocks.map((b) => plainTitle(b.title))
   // Übersprungen und schon am Limit: fällt morgen ab.
@@ -146,6 +181,12 @@ function Summary({ tower, session, onClose }: FocusSheetProps) {
         </p>
       ) : (
         skipped.length > 0 && <p className="text-[14px] text-ink-soft">Übersprungen: {skipped.join(', ')}</p>
+      )}
+      {resting.length > 0 && (
+        <p className="text-[14px] text-ink-soft">
+          Heute Ruhetag:{' '}
+          {resting.map((b) => `${plainTitle(b.title)}${b.upcoming ? ' (ab morgen)' : b.nextDue ? ` (${comingDay(b.nextDue, today).replace(/^am /, '')})` : ''}`).join(', ')}
+        </p>
       )}
       <div className="mt-3">
         <ChainStrip tower={tower} steps={session.steps} />

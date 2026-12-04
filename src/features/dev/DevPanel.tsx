@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { formingBlocks } from '@/domain/editor'
 import { solidifyOnCompletion } from '@/domain/engine'
+import { crumblesWith, missedDays } from '@/domain/rhythm'
 import { pickDomain } from '@/domain/state'
 import type { DomainState, Habit, ID, ISODate, Tower } from '@/domain/types'
 import { plainTitle } from '@/features/editor/blockDraft'
@@ -224,12 +225,13 @@ function BlockDev({ s, habit, today, ghostFree, expanded, onExpand }: BlockDevPr
   const stacked = habit.role === 'stacked'
   const f = habit.lifecycle === 'forming' ? habit.formation : null
   const skips = habit.skippedInRow ?? 0
-  const risk = f ? f.missedInRow > 0 : skips >= skip.crumbleAfter
+  const crumbles = crumblesWith(skip, missedDays(habit))
+  const risk = f ? f.missedInRow > 0 : crumbles
   const status = !stacked
     ? 'Anker'
     : f
       ? `Geist · ${f.doneDays}/${formationDays} Tage bis gestern${f.missedInRow > 0 ? ' · wackelt' : ''}`
-      : `Fest · ${skips}× übersprungen${skips >= skip.crumbleAfter ? ' · bröckelt' : ''}`
+      : `Fest · ${skips}× übersprungen${missedDays(habit) !== skips ? ` (${missedDays(habit)} Tage)` : ''}${crumbles ? ' · bröckelt' : ''}`
   const skipOptions = Array.from({ length: skip.fallAfter }, (_, i) => ({ value: String(i), label: String(i) }))
 
   return (
@@ -297,7 +299,8 @@ function BlockDev({ s, habit, today, ghostFree, expanded, onExpand }: BlockDevPr
             <div>
               <p className="text-[15px] leading-tight font-semibold">Übersprungen in Folge</p>
               <p className="text-[12px] leading-snug text-ink-soft">
-                Ab {skip.crumbleAfter} bröckelt er, beim {skip.fallAfter}. Mal fällt er ab. Zählt jeden Tag ohne Häkchen.
+                Ab {skip.crumbleAfter} Tagen bröckelt er, ab {skip.fallAfter} fällt er ab. Zählt jeden Termin ohne Häkchen – mit Rhythmus so viele Tage, wie bis zum
+                nächsten Termin vergehen.
               </p>
               <Segmented
                 label={`${title} übersprungen`}

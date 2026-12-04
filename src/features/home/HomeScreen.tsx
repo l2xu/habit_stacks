@@ -139,7 +139,7 @@ export function HomeScreen({ introDone }: { introDone: boolean }) {
   const isOpen = open !== null
   const hasNews = current !== null
   const safe = useSafeArea()
-  const riskH = riskHeight(open)
+  const riskH = riskHeight(open, today)
   const insets = useMemo(
     () => ({
       top: safe.top + TOP_BAR_H + riskH + 6,

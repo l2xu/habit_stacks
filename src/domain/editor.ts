@@ -1,7 +1,8 @@
 import { addDays } from './dates'
 import { stackStartDay } from './engine'
 import { newId } from './id'
-import type { BlockColor, DomainState, FormationProgress, Habit, HabitAction, ID, ISODate, Tower, TowerEvent, TowerNotify } from './types'
+import { cleanRhythm, rhythmOn, rhythmsFrom, sameRhythm } from './rhythm'
+import type { BlockColor, DomainState, FormationProgress, Habit, HabitAction, ID, ISODate, Rhythm, Tower, TowerEvent, TowerNotify } from './types'
 
 /**
  * Turm- und Block-Editor als reine Funktionen – Regeln: README.md, Abschnitt „Spielregeln in Kürze“.
@@ -12,9 +13,11 @@ export interface BlockInput {
   title: string
   color: BlockColor
   action: HabitAction
+  /** Nur gestapelte Blöcke; fehlt = täglich. Der Anker ist immer täglich. */
+  rhythm?: Rhythm
 }
 
-export type BlockPatch = Partial<Pick<BlockInput, 'color' | 'action'>>
+export type BlockPatch = Partial<Pick<BlockInput, 'color' | 'action' | 'rhythm'>>
 
 export interface TowerInput {
   name: string
@@ -183,7 +186,8 @@ export function deleteTower(s: DomainState, towerId: ID): DomainState {
 
 /**
  * Stapelt einen neuen Geister-Block oben auf den Turm (0 Würfel). Die Verfestigung beginnt heute – oder morgen,
- * wenn heute schon ein Block im Turm fest geworden ist (`stackStartDay`).
+ * wenn heute schon ein Block im Turm fest geworden ist (`stackStartDay`). Mit Rhythmus ist der erste Termin der
+ * erste passende Tag ab dann (bei „alle x Tage“ der Starttag selbst).
  */
 export function stackBlock(
   s: DomainState,
@@ -195,8 +199,10 @@ export function stackBlock(
 ): DomainState {
   const tower = s.towers[towerId]
   const title = cleanText(input.title)
-  if (!tower || !title || s.habits[habitId] || !canStack(s, towerId)) return s
+  const rhythm = cleanRhythm(input.rhythm ?? { kind: 'daily' })
+  if (!tower || !title || !rhythm || s.habits[habitId] || !canStack(s, towerId)) return s
 
+  const startedOn = stackStartDay(s, towerId, today)
   const habit: Habit = {
     id: habitId,
     towerId,
@@ -205,7 +211,8 @@ export function stackBlock(
     action: cleanAction(input.action),
     color: input.color,
     lifecycle: 'forming',
-    formation: freshFormation(stackStartDay(s, towerId, today)),
+    formation: freshFormation(startedOn),
+    ...(rhythm.kind !== 'daily' && { rhythms: [{ since: startedOn, rhythm }] }),
     createdAt: new Date(nowMs).toISOString(),
   }
   return {
@@ -217,16 +224,27 @@ export function stackBlock(
 }
 
 /**
- * Farbe und Aktion lassen sich jederzeit ändern – Verfestigung und Logs bleiben unberührt.
+ * Farbe, Aktion und Rhythmus lassen sich jederzeit ändern – Würfel und Logs bleiben unberührt.
+ * Ein neuer Rhythmus gilt ab heute; Wackeln und Bröckeln zählen ab heute neu (`rhythmsFrom`). Der Anker bleibt täglich.
  * Der Titel bleibt fest: Eine Gewohnheit wird nicht umbenannt, sondern abgebaut und neu gestapelt.
  */
-export function updateBlock(s: DomainState, habitId: ID, patch: BlockPatch): DomainState {
+export function updateBlock(s: DomainState, habitId: ID, patch: BlockPatch, today: ISODate): DomainState {
   const h = s.habits[habitId]
   if (!h || !isEditable(s, h.towerId)) return s
   const color = patch.color ?? h.color
   const action = patch.action ? cleanAction(patch.action) : h.action
-  if (color === h.color && sameAction(action, h.action)) return s
-  return { ...s, habits: { ...s.habits, [habitId]: { ...h, color, action } } }
+  const rhythm = patch.rhythm && h.role === 'stacked' ? cleanRhythm(patch.rhythm) : null
+  if (patch.rhythm && h.role === 'stacked' && !rhythm) return s
+  const newRhythm = rhythm && !sameRhythm(rhythm, rhythmOn(h, today))
+  if (color === h.color && sameAction(action, h.action) && !newRhythm) return s
+
+  const next: Habit = { ...h, color, action }
+  if (newRhythm) {
+    const rhythms = rhythmsFrom(h, rhythm, today)
+    if (rhythms) next.rhythms = rhythms
+    else delete next.rhythms
+  }
+  return { ...s, habits: { ...s.habits, [habitId]: next } }
 }
 
 export function moveBlock(s: DomainState, habitId: ID, dir: Dir): DomainState {
@@ -288,6 +306,7 @@ export function restackBlock(s: DomainState, habitId: ID, today: ISODate, nowMs:
   const habit: Habit = { ...h, lifecycle: 'forming', formation: freshFormation(stackStartDay(s, tower.id, today), restackHeadStart(s, h)) }
   delete habit.endedAt
   delete habit.skippedInRow
+  delete habit.skippedDays
   return {
     ...s,
     towers: {

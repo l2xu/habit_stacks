@@ -197,8 +197,13 @@ describe('Verfestigung am selben Tag', () => {
     const r = stackBlock(s, 't', input, day(27), Date.parse(at(day(27))), 'c')
     expect(r.habits.c!.formation!.startedOn).toBe(day(28))
     expect(canDiscard(r, 'c', day(27))).toBe(true)
-    // Heute ist er noch nicht dran: Der Fokus-Modus lässt ihn aus.
-    expect(createFocusSession('t', r.towers.t!.blockIds, r.habits, r.logs, day(27), 0)?.steps.map((x) => x.habitId)).toEqual(['a', 'b'])
+    // Heute ist er noch nicht dran: Der Fokus-Modus überspringt ihn.
+    const steps = createFocusSession('t', r.towers.t!.blockIds, r.habits, r.logs, day(27), 0)?.steps ?? []
+    expect(steps.map((x) => [x.habitId, x.status === 'rest'])).toEqual([
+      ['a', false],
+      ['b', false],
+      ['c', true],
+    ])
   })
 
   it('heute ohne Häkchen passiert dem neuen Block nichts – ab morgen zählt jeder Tag', () => {

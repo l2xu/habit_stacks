@@ -65,7 +65,7 @@ export interface AppActions {
   resumeTower: (towerId: ID, today: ISODate) => boolean
   setTowerNotify: (towerId: ID, notify: TowerNotify) => boolean
   stackBlock: (towerId: ID, input: BlockInput, today: ISODate) => ID | null
-  updateBlock: (habitId: ID, patch: BlockPatch) => boolean
+  updateBlock: (habitId: ID, patch: BlockPatch, today: ISODate) => boolean
   moveBlock: (habitId: ID, dir: Dir) => boolean
   removeBlock: (habitId: ID, today: ISODate) => boolean
   discardBlock: (habitId: ID, today: ISODate) => boolean
@@ -220,7 +220,7 @@ export const useAppStore = create<AppStore>()((set, get) => {
       const habitId = newId()
       return apply((d) => editor.stackBlock(d, towerId, input, today, Date.now(), habitId)) ? habitId : null
     },
-    updateBlock: (habitId, patch) => apply((d) => editor.updateBlock(d, habitId, patch)),
+    updateBlock: (habitId, patch, today) => apply((d) => editor.updateBlock(d, habitId, patch, today)),
     moveBlock: (habitId, dir) => apply((d) => editor.moveBlock(d, habitId, dir)),
     removeBlock: (habitId, today) => apply((d) => editor.removeBlock(d, habitId, today, Date.now())),
     discardBlock: (habitId, today) => apply((d) => editor.discardBlock(d, habitId, today)),

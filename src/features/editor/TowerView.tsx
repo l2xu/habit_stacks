@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { canMoveBlock, canStack, formingBlocks } from '@/domain/editor'
+import { rhythmOn } from '@/domain/rhythm'
 import type { BlockVM, Habit, ID, ISODate, TowerVM } from '@/domain/types'
 import { pausedLabel } from '@/features/news/news'
 import { TowerNotifySection } from '@/features/notify/TowerNotifySection'
@@ -14,7 +15,7 @@ import { PanelHeader } from '@/ui/PanelHeader'
 import { PixelButton } from '@/ui/PixelButton'
 import { PixelIcon } from '@/ui/PixelIcon'
 import { ARROW, LOCK, PLUS, RUBBLE } from '@/ui/sprites'
-import { actionLabel, plainTitle, TOWER_NAME_MAX, type EditorRoute } from './blockDraft'
+import { actionLabel, dueShort, plainTitle, rhythmLabel, TOWER_NAME_MAX, type EditorRoute } from './blockDraft'
 
 interface TowerViewProps {
   towerId: ID
@@ -229,17 +230,21 @@ function PausedTowerView({ vm, habits, today, onResume, onClose }: PausedTowerVi
   )
 }
 
-function blockStatus(b: BlockVM, habit: Habit): string {
+/** Kurzer Zustand unter dem Titel. Mit Rhythmus: Rhythmus bzw. Ruhetag mit nächstem Termin („Ruhetag bis Do“). */
+function blockStatus(b: BlockVM, habit: Habit, today: ISODate): string {
+  const rhythm = b.nextDue !== undefined || b.prevDue !== undefined ? rhythmLabel(rhythmOn(habit, b.nextDue ?? today)) : null
+  const when = b.rest && b.nextDue ? `Ruhetag bis ${dueShort(b.nextDue, today)}` : rhythm
+  const withRhythm = (text: string) => (when ? `${text} · ${when}` : text)
   switch (b.visual) {
     case 'anchor':
       return `Anker · ${actionLabel(habit.action)}`
     case 'forming':
-      if (b.upcoming) return `Geist · startet morgen`
-      return b.wobbling ? `Wackelt · ${b.stones}/${b.formationTarget}` : `Geist · ${b.stones}/${b.formationTarget} Tage`
+      if (b.upcoming) return withRhythm('Geist · startet morgen')
+      return withRhythm(b.wobbling ? `Wackelt · ${b.stones}/${b.formationTarget}` : `Geist · ${b.stones}/${b.formationTarget}${rhythm ? '' : ' Tage'}`)
     case 'crumbling':
-      return `Bröckelt · ${b.skips}× nicht erledigt`
+      return withRhythm(`Bröckelt · ${b.skips}× ${rhythm ? 'verpasst' : 'nicht erledigt'}`)
     case 'solid':
-      return b.skips ? `${actionLabel(habit.action)} · ${b.skips}× nicht erledigt` : actionLabel(habit.action)
+      return withRhythm(b.skips ? `${actionLabel(habit.action)} · ${b.skips}× nicht erledigt` : actionLabel(habit.action))
   }
 }
 
@@ -255,6 +260,7 @@ interface BlockRowProps {
 }
 
 function BlockRow({ block, habit, sortable, canUp, canDown, onMove, onOpen }: BlockRowProps) {
+  const today = useToday()
   const title = plainTitle(block.title)
   const content = (
     <>
@@ -264,7 +270,7 @@ function BlockRow({ block, habit, sortable, canUp, canDown, onMove, onOpen }: Bl
         <span
           className={`block truncate text-[13px] leading-tight ${block.visual === 'crumbling' || block.wobbling ? 'font-semibold text-brick' : 'text-ink-soft'}`}
         >
-          {blockStatus(block, habit)}
+          {blockStatus(block, habit, today)}
         </span>
       </span>
     </>

@@ -1,5 +1,6 @@
 import { addDays, dateOf, diffDays } from './dates'
 import { newId } from './id'
+import { crumblesWith, fallsWith, gapAfter, isDue, missedDays, rhythmStartsOn } from './rhythm'
 import type { DomainState, FormationProgress, Habit, ID, ISODate, ISODateTime, RulesConfig, Tower, TowerEvent } from './types'
 
 /**
@@ -65,7 +66,7 @@ export function evaluateTowerRange(
 }
 
 /**
- * Der letzte fehlende Tag macht den Geist sofort fest – noch am selben Tag, nicht erst am nächsten Morgen.
+ * Das letzte fehlende Häkchen macht den Geist sofort fest – noch am selben Tag, nicht erst am nächsten Morgen.
  * Aufruf direkt nach dem Häkchen (Log für `date` liegt schon vor). Schreibt `block_solidified` als Neuigkeit;
  * die Engine wertet den Block am nächsten Morgen dann als festen Block aus (an `date` erledigt).
  * Gibt dieselbe Referenz zurück, wenn nichts zu tun ist.
@@ -73,12 +74,13 @@ export function evaluateTowerRange(
 export function solidifyOnCompletion(state: DomainState, habitId: ID, date: ISODate, nowMs = Date.now()): DomainState {
   const habit = state.habits[habitId]
   const f = habit?.formation
-  if (!habit || habit.lifecycle !== 'forming' || !f || date < f.startedOn) return state
+  if (!habit || habit.lifecycle !== 'forming' || !f || !isDue(habit, date)) return state
   if (!(`${habitId}|${date}` in state.logs)) return state
   // `doneDays` stimmt nur, wenn die Engine bis gestern ausgewertet hat und `date` selbst noch offen ist.
   if (state.lastEvaluatedOn === null || state.lastEvaluatedOn < addDays(date, -1)) return state
   if (f.evaluatedThrough !== null && f.evaluatedThrough >= date) return state
-  if (f.doneDays + 1 < state.rules.formationDays) return state
+  const doneDays = f.doneDays + gapAfter(habit, date)
+  if (doneDays < state.rules.formationDays) return state
 
   const ctx: Ctx = {
     towers: state.towers,
@@ -89,7 +91,7 @@ export function solidifyOnCompletion(state: DomainState, habitId: ID, date: ISOD
     now: new Date(nowMs).toISOString(),
     isDone: () => true,
   }
-  solidify(ctx, habit.towerId, habit, { ...f, doneDays: f.doneDays + 1, missedInRow: 0, evaluatedThrough: date }, date)
+  solidify(ctx, habit.towerId, habit, { ...f, doneDays, missedInRow: 0, evaluatedThrough: date }, date)
   return { ...state, habits: ctx.habits, events: [...state.events, ...ctx.events] }
 }
 
@@ -140,7 +142,10 @@ interface Fallen {
 
 function evaluateTowerDay(ctx: Ctx, towerId: ID, d: ISODate) {
   const tower = ctx.towers[towerId]
-  if (!tower || isPausedOn(tower, d) || dateOf(tower.createdAt, ctx.dayStartsAtHour) > d) return
+  if (!tower) return
+  // Neuer Rhythmus ab d: Wackeln und Bröckeln zählen neu – auch an einem Pausentag.
+  for (const id of tower.blockIds) restartCounts(ctx, id, d)
+  if (isPausedOn(tower, d) || dateOf(tower.createdAt, ctx.dayStartsAtHour) > d) return
   // Zuerst die Blöcke, die zu Tagesbeginn schon fest waren – ein heute verfestigter Geist zählt noch nicht.
   const fallen = evaluateSolids(ctx, towerId, d)
   // Normalerweise höchstens ein Geist (`maxFormingPerTower`); nach dem Nachtragen können es kurz zwei sein.
@@ -162,32 +167,54 @@ function removeBlock(ctx: Ctx, towerId: ID, habitId: ID) {
   }
 }
 
+/** Beginnt an Tag d ein neuer Rhythmus, starten verpasste Termine und Tage bei 0 – Würfel bleiben. */
+function restartCounts(ctx: Ctx, habitId: ID, d: ISODate) {
+  const h = ctx.habits[habitId]
+  if (!h || !rhythmStartsOn(h, d)) return
+  if (h.lifecycle === 'solid' && missedDays(h) > 0) ctx.habits[habitId] = withSkips(h, 0, 0)
+  const f = h.formation
+  if (h.lifecycle === 'forming' && f && f.missedInRow > 0 && (f.evaluatedThrough === null || f.evaluatedThrough < d)) {
+    ctx.habits[habitId] = { ...h, formation: { ...f, missedInRow: 0 } }
+  }
+}
+
+/** Verpasste Termine und die Tage, die sie abdecken. `skippedDays` steht nur da, wenn es von `skippedInRow` abweicht. */
+function withSkips(h: Habit, missed: number, days: number): Habit {
+  const next: Habit = { ...h, skippedInRow: missed }
+  if (days !== missed) next.skippedDays = days
+  else delete next.skippedDays
+  return next
+}
+
 /**
- * Feste Blöcke an Tag d, von oben nach unten. Erledigt → wieder sicher. Nicht erledigt → übersprungen, auch wenn
- * der ganze Turm nichts hatte: ab `skip.crumbleAfter` bröckelt der Block, ab `skip.fallAfter` fällt er ab –
- * egal, wo er im Turm steht. Gibt die abgefallenen Blöcke zurück (von oben nach unten).
+ * Feste Blöcke an Tag d, von oben nach unten. Ruhetag → nichts passiert. Erledigt → wieder sicher. Nicht erledigt →
+ * übersprungen, auch wenn der ganze Turm nichts hatte; der Termin zählt so viele Tage, wie bis zum nächsten vergehen:
+ * ab `skip.crumbleAfter` Tagen bröckelt der Block, ab `skip.fallAfter` fällt er ab (`fallsWith`) – egal, wo er im
+ * Turm steht. Gibt die abgefallenen Blöcke zurück (von oben nach unten).
  */
 function evaluateSolids(ctx: Ctx, towerId: ID, d: ISODate): Fallen[] {
-  const { crumbleAfter, fallAfter } = ctx.rules.skip
+  const { skip } = ctx.rules
   const fallen: Fallen[] = []
   for (const id of solidBlockIds(ctx.towers[towerId]!, ctx.habits).toReversed()) {
     const h = ctx.habits[id]!
-    const before = h.skippedInRow ?? 0
+    if (!isDue(h, d)) continue
+    const before = { missed: h.skippedInRow ?? 0, days: missedDays(h) }
     if (ctx.isDone(id, d)) {
-      if (before === 0) continue
-      ctx.habits[id] = { ...h, skippedInRow: 0 }
-      if (before >= crumbleAfter) emit(ctx, { type: 'block_recovered', towerId, habitId: id, date: d })
+      if (before.missed === 0 && before.days === 0) continue
+      ctx.habits[id] = withSkips(h, 0, 0)
+      if (crumblesWith(skip, before.days)) emit(ctx, { type: 'block_recovered', towerId, habitId: id, date: d })
       continue
     }
-    const skipped = before + 1
-    if (skipped >= fallAfter) {
+    const missed = before.missed + 1
+    const days = before.days + gapAfter(h, d)
+    if (fallsWith(skip, missed, days)) {
       fallen.push({ id, level: ctx.towers[towerId]!.blockIds.indexOf(id) })
-      ctx.habits[id] = { ...h, skippedInRow: skipped, lifecycle: 'fallen', endedAt: ctx.now }
+      ctx.habits[id] = { ...withSkips(h, missed, days), lifecycle: 'fallen', endedAt: ctx.now }
       removeBlock(ctx, towerId, id)
       continue
     }
-    ctx.habits[id] = { ...h, skippedInRow: skipped }
-    if (skipped === crumbleAfter) emit(ctx, { type: 'block_crumbling', towerId, habitId: id, date: d })
+    ctx.habits[id] = withSkips(h, missed, days)
+    if (!crumblesWith(skip, before.days) && crumblesWith(skip, days)) emit(ctx, { type: 'block_crumbling', towerId, habitId: id, date: d })
   }
   return fallen
 }
@@ -206,8 +233,9 @@ function reportFalls(ctx: Ctx, towerId: ID, fallen: Fallen[], d: ISODate) {
 }
 
 /**
- * Verfestigung des Geister-Blocks für Tag d nach „Nie zweimal verpassen“:
- * erledigt → ein Würfel mehr; einzelner Fehltag → wackelt; Fehltage über der Gnadenfrist → Bruch.
+ * Verfestigung des Geister-Blocks für Tag d nach „Nie zweimal verpassen“: Ruhetag → nichts passiert;
+ * erledigt → Würfel für die Tage bis zum nächsten Termin (täglich einer); einzelner verpasster Termin → wackelt;
+ * mehr verpasste Termine als die Gnadenfrist → Bruch.
  */
 function evaluateFormation(ctx: Ctx, towerId: ID, habit: Habit, d: ISODate) {
   const f = habit.formation
@@ -219,10 +247,14 @@ function evaluateFormation(ctx: Ctx, towerId: ID, habit: Habit, d: ISODate) {
     solidify(ctx, towerId, habit, { ...f, evaluatedThrough: d }, d)
     return
   }
+  if (!isDue(habit, d)) {
+    ctx.habits[habit.id] = { ...habit, formation: { ...f, evaluatedThrough: d } }
+    return
+  }
 
   let { doneDays, missedInRow } = f
   if (ctx.isDone(habit.id, d)) {
-    doneDays++
+    doneDays += gapAfter(habit, d)
     missedInRow = 0
   } else if (missedInRow < formationGraceDays) {
     missedInRow++

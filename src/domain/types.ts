@@ -38,6 +38,24 @@ export type HabitRole = 'anchor' | 'stacked'
 /** Wie ein Habit im Fokus-Modus abgearbeitet wird. */
 export type HabitAction = { kind: 'check' } | { kind: 'timer'; durationSec: number }
 
+/** Wochentag: 0 = Montag … 6 = Sonntag. */
+export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6
+
+/**
+ * Rhythmus eines gestapelten Blocks: an welchen Tagen er fällig ist (Termine). Dazwischen hat er Ruhetag – dann
+ * zählt er nicht, lässt sich nicht abhaken und kann nichts verpassen. Regeln: `domain/rhythm.ts`.
+ * - daily:    jeden Tag (Standard)
+ * - weekdays: an bestimmten Wochentagen, z. B. Mo + Do
+ * - interval: alle `every` Tage (2–7), erster Termin am Stapeltag bzw. am Tag der Rhythmus-Änderung
+ */
+export type Rhythm = { kind: 'daily' } | { kind: 'weekdays'; days: Weekday[] } | { kind: 'interval'; every: number }
+
+/** Ab `since` gilt `rhythm` – bis zum nächsten Eintrag. An `since` beginnen Wackeln und Bröckeln neu zu zählen. */
+export interface RhythmPeriod {
+  since: ISODate
+  rhythm: Rhythm
+}
+
 /**
  * Lebenszyklus eines Blocks.
  * - forming: steckt in der Verfestigung (28 erledigte Tage, halbtransparenter "Geister-Block")
@@ -60,8 +78,15 @@ export interface Habit {
   lifecycle: BlockLifecycle
   /** Nur bei role 'stacked'. Bleibt nach Verfestigung/Bruch als Historie erhalten. */
   formation: FormationProgress | null
-  /** Verfestigte gestapelte Blöcke: an aktiven Tagen in Folge übersprungen (siehe `RulesConfig.skip`). */
+  /** Verfestigte gestapelte Blöcke: Termine in Folge übersprungen (täglich: Tage; siehe `RulesConfig.skip`). */
   skippedInRow?: number
+  /**
+   * Verfestigte Blöcke mit Rhythmus: Tage, die diese verpassten Termine abdecken (je Termin die Tage bis zum
+   * nächsten). Fehlt: gleich `skippedInRow`, wie bei täglichen Blöcken.
+   */
+  skippedDays?: number
+  /** Rhythmus-Verlauf, ältester zuerst – nur gestapelte Blöcke. Fehlt (oder vor dem ersten Eintrag): täglich. */
+  rhythms?: RhythmPeriod[]
   /** War schon einmal verfestigt – beim Neu-Stapeln startet der Geist mit `RulesConfig.restackHeadStart` Würfeln. */
   wasSolid?: boolean
   createdAt: ISODateTime
@@ -108,15 +133,15 @@ export interface DateRange {
 // ───────────────────────────── Verfestigung ─────────────────────────────
 
 /**
- * Fortschritt der Verfestigung eines gestapelten Blocks: ein Würfel pro erledigtem Tag.
- * Regel „Nie zweimal verpassen“: Ein einzelner Fehltag lässt den Geist nur wackeln
- * (kein Würfel), mehr als `RulesConfig.formationGraceDays` Fehltage in Folge brechen ihn.
+ * Fortschritt der Verfestigung eines gestapelten Blocks: ein Würfel pro erledigtem Tag – mit Rhythmus so viele, wie
+ * Tage bis zum nächsten Termin vergehen (wöchentlich 7). Regel „Nie zweimal verpassen“: Ein einzelner verpasster
+ * Termin lässt den Geist nur wackeln (kein Würfel), mehr als `RulesConfig.formationGraceDays` in Folge brechen ihn.
  */
 export interface FormationProgress {
   startedOn: ISODate
-  /** Erledigte Tage = Würfel im Geister-Block (höchstens 27). Erreicht er `RulesConfig.formationDays` → solid. */
+  /** Abgedeckte Tage = Würfel im Geister-Block (höchstens 27). Erreicht er `RulesConfig.formationDays` → solid. */
   doneDays: number
-  /** Verpasste Tage in Folge bis `evaluatedThrough`. */
+  /** Verpasste Termine in Folge bis `evaluatedThrough` (täglich: Tage). */
   missedInRow: number
   solidifiedOn?: ISODate
   brokenOn?: ISODate
@@ -129,11 +154,13 @@ export interface FormationProgress {
 /**
  * Übersprungen = an einem Tag nicht erledigt – auch, wenn der ganze Turm an dem Tag nichts hatte.
  * Gilt nur für verfestigte, gestapelte Blöcke; jeder Block zählt für sich, die Position ist egal.
+ * Mit Rhythmus zählen nur Termine, jeder so viele Tage, wie bis zum nächsten Termin vergehen; abfallen kann ein
+ * Block dann frühestens beim zweiten verpassten Termin in Folge.
  */
 export interface SkipRules {
-  /** So oft in Folge übersprungen → der Block bröckelt. */
+  /** So viele Tage in Folge übersprungen → der Block bröckelt. */
   crumbleAfter: number
-  /** So oft in Folge übersprungen → er fällt auf den Schutthaufen. Fallen alle über dem Anker zugleich: Einsturz. */
+  /** So viele Tage in Folge übersprungen → er fällt auf den Schutthaufen. Fallen alle über dem Anker zugleich: Einsturz. */
   fallAfter: number
 }
 
@@ -212,7 +239,8 @@ export type TowerEventType = TowerEvent['type']
 
 // ───────────────────────────── Fokus-Modus ─────────────────────────────
 
-export type FocusStepStatus = 'pending' | 'active' | 'done' | 'skipped'
+/** rest: heute nicht fällig (Ruhetag oder Geist, der erst morgen startet) – wird nie aktiv. */
+export type FocusStepStatus = 'pending' | 'active' | 'done' | 'skipped' | 'rest'
 
 /**
  * Timer, der App-Hintergrund und Reload übersteht: Laufzeit wird aus
@@ -232,7 +260,10 @@ export interface FocusStep {
   timer: TimerState | null
 }
 
-/** Eine Abarbeitung der Kette von unten nach oben. Wird persistiert, damit sie einen Reload übersteht. */
+/**
+ * Eine Abarbeitung der Kette von unten nach oben. Wird persistiert, damit sie einen Reload übersteht.
+ * Ein Schritt je Block des Turms (gleiche Reihenfolge) – heute nicht fällige stehen als 'rest' dazwischen.
+ */
 export interface FocusSession {
   id: ID
   towerId: ID
@@ -258,8 +289,17 @@ export interface AppSettings {
 
 // ───────────────────────────── Persistenz ─────────────────────────────
 
-/** Format der gespeicherten Daten. Ändert es sich, erhöhen – ältere Stände werden dann nicht mehr gelesen. */
-export const SCHEMA_VERSION = 7
+/**
+ * Format der gespeicherten Daten. Ändert es sich, erhöhen – ältere Stände werden dann nicht mehr gelesen
+ * (Ausnahme: `READABLE_SCHEMA_VERSIONS`). Neuere Versionen überschreibt die App nie.
+ */
+export const SCHEMA_VERSION = 8
+
+/**
+ * Ältere Versionen, die sich ohne Umbau lesen lassen. 7 → 8: Rhythmen (`Habit.rhythms`); fehlt er, ist ein Block
+ * täglich. Version 8 schützt Daten mit Rhythmen vor älteren App-Versionen, die Ruhetage als verpasst werten würden.
+ */
+export const READABLE_SCHEMA_VERSIONS: readonly number[] = [7]
 
 /** Alles, was lokal gespeichert wird. Normalisiert, damit Updates billig sind. */
 export interface DomainState {
@@ -329,8 +369,16 @@ export interface BlockVM {
   crumbleProgress?: number
   /** crumbling: in so vielen Tagen fällt er ohne Häkchen ab (1 = morgen früh, wenn er heute fehlt). */
   fallIn?: number
-  /** Verfestigte Blöcke: Tage in Folge nicht erledigt (heute erledigt → 0). */
+  /** Verfestigte Blöcke: Termine in Folge nicht erledigt (täglich: Tage; heute erledigt → 0). */
   skips?: number
+  /** Rhythmus: heute Ruhetag – nicht fällig, lässt sich heute nicht abhaken und verpasst nichts. */
+  rest?: boolean
+  /** Rhythmus (nicht täglich): nächster Termin ab heute – heute, wenn fällig. */
+  nextDue?: ISODate
+  /** Rhythmus (nicht täglich): letzter Termin vor heute – „am Mo verpasst“. */
+  prevDue?: ISODate
+  /** forming mit Rhythmus: Würfel, die das nächste Häkchen bringt (Tage bis zum Termin danach; täglich immer 1). */
+  stonesPerCheck?: number
 }
 
 /** Block im Schutthaufen, neuester zuerst. */
@@ -363,11 +411,11 @@ export interface TowerVM {
   nextBlock: (BlockVM & { action: HabitAction }) | null
   /** Pausiert seit diesem Tag – nichts geht verloren, Abhaken ist gesperrt. */
   pausedSince: ISODate | null
-  /** Bröckelnde Blöcke, heute noch offen: in so vielen Tagen fällt ohne Häkchen der erste ab (1 = morgen früh). */
+  /** Bröckelnde Blöcke, heute nicht erledigt (auch mit Ruhetag): in so vielen Tagen fällt ohne Häkchen der erste ab (1 = morgen früh). */
   fallIn: number | null
   /** Alle festen Blöcke über dem Anker (mindestens 2) bröckeln und sind heute offen – der Turm droht einzustürzen. */
   collapsing: boolean
-  /** Etwas geht verloren, wenn heute nichts passiert: Ein Block bröckelt oder ein Geist wackelt (nie, wenn pausiert). */
+  /** Etwas geht verloren, wenn heute nichts passiert: Ein heute fälliger Block bröckelt oder wackelt (nie, wenn pausiert). */
   atRisk: boolean
   /** Kein Geist im Weg und nicht pausiert: Ein neuer Block darf oben drauf (`canStack`). */
   stackable: boolean

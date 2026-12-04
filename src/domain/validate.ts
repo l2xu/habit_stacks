@@ -1,5 +1,5 @@
 import { DEFAULT_RULES, DEFAULT_SETTINGS } from './rules'
-import { SCHEMA_VERSION, type BackupFile, type DomainState } from './types'
+import { READABLE_SCHEMA_VERSIONS, SCHEMA_VERSION, type BackupFile, type DomainState } from './types'
 
 export type ValidateResult = { ok: true; state: DomainState } | { ok: false; reason: 'invalid' | 'newer' }
 
@@ -20,19 +20,22 @@ function looksLikeDomainState(s: Raw): boolean {
 }
 
 /**
- * Prüft gespeicherte Rohdaten. Es gibt keine Migrationen: Nur die aktuelle `SCHEMA_VERSION` wird gelesen,
- * neuere Versionen werden nie überschrieben.
+ * Prüft gespeicherte Rohdaten. Es gibt keine Migrationen: Gelesen werden die aktuelle `SCHEMA_VERSION` und ältere,
+ * die ohne Umbau passen (`READABLE_SCHEMA_VERSIONS`). Neuere Versionen werden nie überschrieben.
  */
 export function validateState(raw: unknown): ValidateResult {
   if (!isObject(raw) || typeof raw.schemaVersion !== 'number') return { ok: false, reason: 'invalid' }
   if (raw.schemaVersion > SCHEMA_VERSION) return { ok: false, reason: 'newer' }
-  if (raw.schemaVersion < SCHEMA_VERSION || !looksLikeDomainState(raw)) return { ok: false, reason: 'invalid' }
+  const readable = raw.schemaVersion === SCHEMA_VERSION || READABLE_SCHEMA_VERSIONS.includes(raw.schemaVersion)
+  if (!readable || !looksLikeDomainState(raw)) return { ok: false, reason: 'invalid' }
 
   const state = raw as unknown as DomainState
   return {
     ok: true,
     state: {
       ...state,
+      // Beim nächsten Speichern im aktuellen Format.
+      schemaVersion: SCHEMA_VERSION,
       // Neu hinzugekommene Einstellungen mit Standardwerten auffüllen.
       settings: { ...DEFAULT_SETTINGS, ...state.settings },
       // Regeln kommen immer aus dem Code – eine Regeländerung braucht so keine neue Schema-Version.

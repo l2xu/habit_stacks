@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
+import { crumblesWith, missedDays } from '@/domain/rhythm'
 import type { ID, ISODate, TowerEvent } from '@/domain/types'
 import { useAppStore } from '@/store/useAppStore'
 import { describeEvent, NEWS_EVENTS, type NewsItem } from './news'
@@ -18,7 +19,7 @@ export function useNews(today: ISODate): { current: NewsItem | null; pendingIds:
           return (s.habits[e.habitId]?.formation?.missedInRow ?? 0) > 0
         case 'block_crumbling': {
           const h = s.habits[e.habitId]
-          return h?.lifecycle === 'solid' && (h.skippedInRow ?? 0) >= s.rules.skip.crumbleAfter
+          return h?.lifecycle === 'solid' && crumblesWith(s.rules.skip, missedDays(h))
         }
         default:
           return true

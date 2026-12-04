@@ -1,4 +1,5 @@
 import { newId } from './id'
+import { isDue } from './rhythm'
 import type { FocusSession, FocusStep, Habit, HabitLog, ID, ISODate, LogKey, TimerState } from './types'
 
 /** Reine Funktionen für den Fokus-Modus. Der Store verbindet sie nur mit dem Zustand. */
@@ -22,8 +23,9 @@ export const timerIsUp = (t: TimerState, nowMs: number) => timerElapsedSec(t, no
 // ───────────────────────────── Session ─────────────────────────────
 
 /**
- * Neue Abarbeitung eines Turms von unten nach oben. Heute schon erledigte Blöcke
- * starten als 'done', ein Geist, der erst morgen startet, fehlt. Gibt null zurück, wenn nichts mehr offen ist.
+ * Neue Abarbeitung eines Turms von unten nach oben, ein Schritt je Block. Heute schon erledigte Blöcke
+ * starten als 'done'; heute nicht fällige (Ruhetag, Geist startet erst morgen) stehen als 'rest' dazwischen und
+ * werden übersprungen. Gibt null zurück, wenn nichts mehr offen ist.
  */
 export function createFocusSession(
   towerId: ID,
@@ -33,10 +35,11 @@ export function createFocusSession(
   date: ISODate,
   nowMs: number,
 ): FocusSession | null {
-  const steps: FocusStep[] = blockIds.flatMap((id) => {
+  const steps: FocusStep[] = blockIds.flatMap((id): FocusStep[] => {
     const habit = habits[id]
-    // Ein Geist, der erst morgen startet (heute wurde der Block darunter fest), ist heute noch nicht dran.
-    if (!habit || (habit.formation && habit.lifecycle === 'forming' && habit.formation.startedOn > date)) return []
+    if (!habit) return []
+    // Ruhetag oder ein Geist, der erst morgen startet (heute wurde der Block darunter fest): heute nicht dran.
+    if (!isDue(habit, date)) return [{ habitId: id, status: 'rest', timer: null }]
     return [
       {
         habitId: id,

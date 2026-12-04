@@ -4,6 +4,7 @@ import { addDays, dateOf } from '@/domain/dates'
 import { restackHeadStart } from '@/domain/editor'
 import { isPausedOn } from '@/domain/engine'
 import { blocksOnDay } from '@/domain/retro'
+import { crumblesWith, fallInDays, fallsWith, gapAfter, isDaily, isDue, missedDays, nextDue, prevDue, rhythmStartsOn } from '@/domain/rhythm'
 import type { BlockVM, DayMark, DomainState, Habit, ID, ISODate, LostBlockVM, Tower, TowerVM } from '@/domain/types'
 import { useAppStore } from './useAppStore'
 
@@ -25,33 +26,49 @@ export function buildTowerVM(s: WorldSlice, tower: Tower, today: ISODate): Tower
   const blocks = habits.map((h, level): BlockVM => {
     const base = { id: h.id, title: h.title, color: h.color, level, doneToday: isDone(h.id, today) }
     if (h.role === 'anchor') return { ...base, visual: 'anchor' }
+    const due = isDue(h, today)
+    // Neuer Rhythmus ab heute: Wackeln und Bröckeln zählen neu (die Engine setzt die Zähler morgen früh zurück).
+    const restart = rhythmStartsOn(h, today)
+    const rhythm = rhythmVM(h, today, due)
     if (h.lifecycle === 'forming' && h.formation) {
       const { doneDays, missedInRow } = h.formation
+      const perCheck = rhythm ? { stonesPerCheck: gapAfter(h, rhythm.nextDue ?? today) } : {}
       // Startet erst morgen: heute weder fällig noch wackelnd, Würfel wie beim Stapeln.
-      if (h.formation.startedOn > today) return { ...base, visual: 'forming', stones: doneDays, formationTarget: formationDays, upcoming: true }
+      if (h.formation.startedOn > today) {
+        return { ...base, visual: 'forming', stones: doneDays, formationTarget: formationDays, upcoming: true, ...rhythm, ...perCheck }
+      }
       return {
         ...base,
         visual: 'forming',
         // Heute zählt mit, sobald der Block erledigt ist (die Engine bestätigt das morgen). Würfel: höchstens 27.
-        stones: Math.min(formationDays, doneDays + (base.doneToday ? 1 : 0)),
+        stones: Math.min(formationDays, doneDays + (base.doneToday && due ? gapAfter(h, today) : 0)),
         formationTarget: formationDays,
-        wobbling: missedInRow > 0 && !base.doneToday,
+        // Mit Rhythmus wackelt er auch an Ruhetagen weiter – bis zum nächsten Termin.
+        wobbling: !restart && missedInRow > 0 && !(base.doneToday && due),
+        ...rhythm,
+        ...perCheck,
       }
     }
-    const skips = base.doneToday ? 0 : (h.skippedInRow ?? 0)
-    if (skips >= skip.crumbleAfter) {
-      // 0 = beginnt zu bröckeln, 1 = letzter Tag vor dem Abfallen.
+    const cleared = (base.doneToday && due) || restart
+    const skips = cleared ? 0 : (h.skippedInRow ?? 0)
+    const days = cleared ? 0 : missedDays(h)
+    if (crumblesWith(skip, days)) {
+      const fallIn = fallInDays(h, skip, today, skips, days)
+      // 0 = beginnt zu bröckeln, 1 = der nächste verpasste Termin lässt ihn abfallen.
       const span = skip.fallAfter - 1 - skip.crumbleAfter
-      const progress = span > 0 ? clamp01((skips - skip.crumbleAfter) / span) : 1
-      return { ...base, skips, visual: 'crumbling', crumbleProgress: progress, fallIn: Math.max(1, skip.fallAfter - skips) }
+      const last = fallsWith(skip, skips + 1, days + gapAfter(h, rhythm?.nextDue ?? today))
+      const progress = last || span <= 0 ? 1 : clamp01((days - skip.crumbleAfter) / span)
+      return { ...base, skips, visual: 'crumbling', crumbleProgress: progress, fallIn, ...rhythm }
     }
-    return { ...base, skips, visual: 'solid' }
+    return { ...base, skips, visual: 'solid', ...rhythm }
   })
 
   const pausedSince = tower.pausedSince ?? null
   const crumbling = pausedSince ? [] : blocks.filter((b) => b.visual === 'crumbling' && !b.doneToday)
+  // Was heute verloren gehen kann: nur Blöcke, die heute fällig sind.
+  const urgent = pausedSince ? [] : blocks.filter((b) => !b.rest && !b.doneToday && (b.visual === 'crumbling' || b.wobbling))
   const solids = blocks.filter((b) => b.level > 0 && (b.visual === 'solid' || b.visual === 'crumbling'))
-  const nextIndex = pausedSince ? -1 : blocks.findIndex((b) => !b.doneToday && !b.upcoming)
+  const nextIndex = pausedSince ? -1 : blocks.findIndex((b) => !b.doneToday && !b.upcoming && !b.rest)
   const next = blocks[nextIndex]
   const nextHabit = habits[nextIndex]
 
@@ -65,9 +82,18 @@ export function buildTowerVM(s: WorldSlice, tower: Tower, today: ISODate): Tower
     pausedSince,
     fallIn: crumbling.length > 0 ? Math.min(...crumbling.map((b) => b.fallIn ?? skip.fallAfter)) : null,
     collapsing: solids.length >= 2 && crumbling.length === solids.length,
-    atRisk: !pausedSince && (crumbling.length > 0 || blocks.some((b) => b.wobbling)),
+    atRisk: urgent.length > 0,
     stackable: !pausedSince && blocks.filter((b) => b.visual === 'forming').length < s.rules.maxFormingPerTower,
   }
+}
+
+/** Rhythmus-Angaben eines Blocks fürs View-Modell; täglich: null (das View-Modell bleibt wie ohne Rhythmus). */
+function rhythmVM(h: Habit, today: ISODate, due: boolean): Pick<BlockVM, 'rest' | 'nextDue' | 'prevDue'> | null {
+  const start = h.formation?.startedOn ?? today
+  if (isDaily(h, start > today ? start : today)) return null
+  const next = nextDue(h, today)
+  const prev = prevDue(h, today)
+  return { ...(!due && { rest: true }), ...(next && { nextDue: next }), ...(prev && { prevDue: prev }) }
 }
 
 /** Aktive Tage eines Turms: mindestens ein Block erledigt – auch von Blöcken, die inzwischen im Schutthaufen liegen. */

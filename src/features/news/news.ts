@@ -1,4 +1,5 @@
 import { diffDays } from '@/domain/dates'
+import { isDaily, nextDue } from '@/domain/rhythm'
 import type { BlockVM, DomainState, ISODate, TowerEvent, TowerEventType } from '@/domain/types'
 import { plainTitle } from '@/features/editor/blockDraft'
 import type { TowerEffect } from '@/features/world/effects'
@@ -38,6 +39,27 @@ export function relativeDay(date: ISODate, today: ISODate): string {
   return `am ${SHORT.format(localDate(date))}`
 }
 
+/** Kommender Tag: „heute“, „morgen“, „am Donnerstag“, „am 3. Dez.“ */
+export function comingDay(date: ISODate, today: ISODate): string {
+  const n = diffDays(date, today)
+  if (n <= 0) return 'heute'
+  if (n === 1) return 'morgen'
+  if (n < 7) return `am ${WEEKDAY.format(localDate(date))}`
+  return `am ${SHORT.format(localDate(date))}`
+}
+
+/** Erster Buchstabe groß: „gestern“ → „Gestern“, „am Montag“ → „Am Montag“. */
+export const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
+/**
+ * Wann ein Block verpasst wurde: sein letzter Termin vor heute (`BlockVM.prevDue`), ohne Rhythmus gestern.
+ * Genau eine Woche her heißt „letzte Woche“ – „am Montag“ wäre an einem Montag missverständlich.
+ */
+export function missedDay(prevDue: ISODate | undefined, today: ISODate): string {
+  if (!prevDue) return 'gestern'
+  return diffDays(today, prevDue) === 7 ? 'letzte Woche' : relativeDay(prevDue, today)
+}
+
 /** „Pausiert ab heute“, „Pausiert seit gestern“, „Pausiert seit Freitag“, „Pausiert seit 3. Nov.“ */
 export function pausedLabel(pausedSince: ISODate, today: ISODate): string {
   return pausedSince >= today ? 'Pausiert ab heute' : `Pausiert seit ${relativeDay(pausedSince, today).replace(/^am /, '')}`
@@ -53,6 +75,11 @@ export function describeEvent(event: TowerEvent, s: NewsSource, today: ISODate):
   const name = plainTitle(habit?.title ?? 'Block')
   const { formationDays, skip } = s.rules
   const stones = habit?.formation?.doneDays ?? 0
+  // Mit Rhythmus: verpasste Termine statt Tage, und der nächste Termin statt „heute“.
+  const daily = !habit || isDaily(habit, event.date)
+  const next = habit && !daily ? nextDue(habit, today) : null
+  const when = next ? comingDay(next, today) : 'heute'
+  const missed = capitalize(relativeDay(event.date, today))
   const lostBlock = (visual: BlockVM['visual']): BlockVM | null =>
     habit
       ? {
@@ -76,7 +103,7 @@ export function describeEvent(event: TowerEvent, s: NewsSource, today: ISODate):
         event,
         tone: 'bad',
         title: `${name} ist abgefallen`,
-        body: `${skip.fallAfter} Tage in Folge nicht erledigt. Er liegt jetzt auf dem Schutthaufen – von dort kannst du ihn neu stapeln.`,
+        body: `${daily ? `${skip.fallAfter} Tage` : `${habit.skippedInRow ?? 2} Termine`} in Folge nicht erledigt. Er liegt jetzt auf dem Schutthaufen – von dort kannst du ihn neu stapeln.`,
         effect: block && { key: event.id, kind: 'fall', block, level: event.level },
       }
     }
@@ -86,11 +113,15 @@ export function describeEvent(event: TowerEvent, s: NewsSource, today: ISODate):
         const h = s.habits[id]
         return h ? [{ id, title: h.title, color: h.color, visual: 'crumbling', level: i + 1, doneToday: false }] : []
       })
+      const allDaily = event.habitIds.every((id) => {
+        const h = s.habits[id]
+        return !h || isDaily(h, event.date)
+      })
       return {
         event,
         tone: 'bad',
         title: `${tower} ist eingestürzt`,
-        body: `${skip.fallAfter} Tage ohne Häkchen – ${blocks.length} Blöcke liegen jetzt auf dem Schutthaufen. Der Anker steht noch, von dort kannst du sie neu stapeln.`,
+        body: `${allDaily ? `${skip.fallAfter} Tage ohne Häkchen` : 'Zu viele Termine verpasst'} – ${blocks.length} Blöcke liegen jetzt auf dem Schutthaufen. Der Anker steht noch, von dort kannst du sie neu stapeln.`,
         effect: blocks.length > 0 ? { key: event.id, kind: 'collapse', blocks } : null,
       }
     }
@@ -120,7 +151,7 @@ export function describeEvent(event: TowerEvent, s: NewsSource, today: ISODate):
         event,
         tone: 'warn',
         title: `${name} wackelt`,
-        body: `${relativeDay(event.date, today).replace(/^\w/, (c) => c.toUpperCase())} verpasst. Heute erledigen – wer zweimal hintereinander verpasst, verliert den Block.`,
+        body: `${missed} verpasst. ${capitalize(when)} erledigen – wer zweimal hintereinander verpasst, verliert den Block.`,
         effect: null,
       }
     case 'block_crumbling':
@@ -128,7 +159,9 @@ export function describeEvent(event: TowerEvent, s: NewsSource, today: ISODate):
         event,
         tone: 'warn',
         title: `${name} bröckelt`,
-        body: `${skip.crumbleAfter} Tage in Folge nicht erledigt. Erledige ihn heute – nach ${skip.fallAfter} Tagen fällt er ab.`,
+        body: daily
+          ? `${skip.crumbleAfter} Tage in Folge nicht erledigt. Erledige ihn heute – nach ${skip.fallAfter} Tagen fällt er ab.`
+          : `${missed} verpasst. Erledige ihn ${when}, dann steht er wieder – sonst fällt er bald ab.`,
         effect: { key: event.id, kind: 'crumble', habitId: event.habitId },
       }
     default:

@@ -76,6 +76,8 @@ App [selbst hosten](#selbst-hosten).
 
 ### Bauen & Bearbeiten
 - Turm anlegen mit Name und Anker, Blöcke stapeln mit 9 Farben, Live-Vorschau und der Formel „Nach … werde ich …“.
+- **Rhythmus pro Block:** täglich, an bestimmten Wochentagen (z. B. Mo + Do) oder alle 2–7 Tage. An Ruhetagen
+  überspringt der Fokus-Modus den Block („erst am Do wieder dran“). Der Rhythmus lässt sich jederzeit ändern.
 - Blöcke umsortieren, abbauen, aus dem Schutthaufen neu stapeln, Türme verschieben, pausieren oder löschen.
 
 ### Benachrichtigungen (optional)
@@ -104,6 +106,8 @@ App [selbst hosten](#selbst-hosten).
 | Gedächtnis-Bonus beim Neu-Stapeln | **18 von 28 Tagen** (für Blöcke, die schon einmal fest waren) |
 | Neuer Tag beginnt um | **4:00 Uhr** (einstellbar 0–6 Uhr) |
 | Nachtragen | die letzten **7 Tage** bis gestern, der Turm wird neu berechnet |
+| Rhythmus | täglich, **Wochentage** oder **alle 2–7 Tage**; der Anker bleibt immer täglich |
+| Häkchen mit Rhythmus | zählt **so viele Tage, wie bis zum nächsten Termin vergehen** (wöchentlich 7 → nach 4 Häkchen fest) |
 
 **Merksatz:** Jeder Block zählt für sich. Ein Geist bricht nach 2 Tagen ohne Häkchen, ein fester Block fällt nach 4.
 
@@ -120,6 +124,25 @@ App [selbst hosten](#selbst-hosten).
 - **Schutthaufen:** Verlorene Blöcke lassen sich als Geist neu stapeln. Ihre Historie bleibt erhalten.
 - **Streak:** aktive Tage am Stück mit mindestens einem erledigten Block. Reine Anzeige, pausierte Tage werden
   übersprungen.
+
+### Blöcke mit Rhythmus
+
+Nicht jede Gewohnheit ist täglich. Beim Stapeln (und später jederzeit beim Bearbeiten) lässt sich pro Block ein
+Rhythmus wählen: **täglich**, **bestimmte Wochentage** oder **alle 2–7 Tage** (erster Termin ist der Stapeltag).
+
+- **Ruhetag:** Zwischen den Terminen ist der Block nicht dran. Er zählt nicht, lässt sich nicht abhaken (auch nicht
+  nachträglich) und kann nichts verpassen. Der Fokus-Modus überspringt ihn mit einem kurzen Hinweis, Erinnerungen
+  kommen nur an Terminen.
+- **Hochrechnen:** Ein Häkchen zählt so viele Tage, wie bis zum nächsten Termin vergehen. Wöchentlich bringt jedes
+  Häkchen 7 Würfel, nach 4 Häkchen (4 × 7 = 28) ist der Block fest. Mo + Do bringt abwechselnd 3 und 4 Würfel, fest
+  nach 4 Wochen. Ein Häkchen nur an einem Termin: Montag verpasst lässt sich nicht am Dienstag nachholen.
+- **Geist:** Einen Termin verpassen ist okay, er wackelt dann bis zum nächsten. Zwei Termine hintereinander verpasst:
+  Er bricht weg.
+- **Fester Block:** Auch verpasste Termine zählen so viele Tage, wie bis zum nächsten vergehen. Ab 2 Tagen bröckelt
+  er, ab 4 Tagen fällt er ab, frühestens aber beim zweiten verpassten Termin in Folge. Wöchentlich heißt das: einmal
+  verpasst bröckelt er bis zum nächsten Termin, zweimal verpasst fällt er ab. Ein Mo–Fr-Block verhält sich wie ein
+  täglicher.
+- **Rhythmus ändern:** Gilt ab heute. Die Würfel bleiben, Wackeln und Bröckeln zählen ab heute neu.
 
 Die Zahlen sind Standardwerte aus [src/domain/rules.ts](src/domain/rules.ts) und lassen sich dort ändern. Am
 schnellsten probierst du die Regeln mit den DevTools aus (siehe [unten](#was-du-sonst-noch-wissen-solltest)).

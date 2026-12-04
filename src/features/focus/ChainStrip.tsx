@@ -7,6 +7,7 @@ const STATUS_LABEL: Record<FocusStepStatus, string> = {
   active: 'jetzt aktiv',
   done: 'erledigt',
   skipped: 'übersprungen',
+  rest: 'heute nicht dran',
 }
 
 /** Die Kette der Routine von unten (links) nach oben (rechts). */
@@ -22,7 +23,9 @@ export function ChainStrip({ tower, steps }: { tower: TowerVM; steps: FocusStep[
             <BlockThumb
               color={block.color}
               size={active ? 34 : 24}
-              className={step.status === 'pending' ? 'opacity-55' : step.status === 'skipped' ? 'opacity-30 grayscale' : ''}
+              className={
+                step.status === 'pending' ? 'opacity-55' : step.status === 'skipped' ? 'opacity-30 grayscale' : step.status === 'rest' ? 'opacity-20 grayscale' : ''
+              }
             />
             {step.status === 'done' && (
               <span className="absolute -top-0.5 -right-0.5 size-2.5 border-[1.5px] border-[#3f5a33] bg-[#cfdcae]" aria-hidden />

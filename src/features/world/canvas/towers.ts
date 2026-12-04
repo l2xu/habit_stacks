@@ -180,11 +180,13 @@ function drawGhost(f: Frame, block: BlockVM, geo: BoxGeometry, clock: number, gh
   const wobbling = block.wobbling ?? false
   const settled = Math.min(stones, ghost?.initial ?? stones)
   const { under, over } = ghostPictures(block, geo, settled)
-  // Der Würfel für heute: als pulsierende Lücke, solange der Block heute noch offen ist (nicht, wenn er erst morgen startet).
-  const open = !block.doneToday && !block.upcoming
-  const slot = open ? MASONRY[stones] : undefined
-  // Alle Würfel da, der letzte Tag fehlt noch: Dann pulsiert der ganze Kasten.
-  const lastDay = open && !slot
+  // Die Würfel für heute als pulsierende Lücken, solange der Block heute noch offen ist (nicht, wenn er erst morgen
+  // startet oder Ruhetag hat). Mit Rhythmus bringt ein Häkchen mehrere – wöchentlich 7.
+  const open = !block.doneToday && !block.upcoming && !block.rest
+  const gain = Math.max(1, block.stonesPerCheck ?? 1)
+  const slots = open ? MASONRY.slice(stones, stones + gain) : []
+  // Das Häkchen heute macht ihn fest: Dann pulsiert der ganze Kasten.
+  const lastDay = open && (block.stones ?? 0) + gain >= (block.formationTarget ?? MASONRY.length + 1)
   const accent = wobbling ? WORLD.danger : WORLD.ink
 
   withLoop(f, loopOf('ghost-bob', () => GHOST.bob).at(clock), undefined, () =>
@@ -197,12 +199,14 @@ function drawGhost(f: Frame, block: BlockVM, geo: BoxGeometry, clock: number, gh
         const piece = stoneGeo(geo, MASONRY[k]!)
         withOpacity(f, tv(f, NEW_STONE_OPACITY, born, false), () => withXform(f, { y: tv(f, NEW_STONE_Y, born) }, () => drawStone(ctx, piece, pal)))
       }
-      if (slot) {
+      if (slots.length > 0) {
         const pulse = loopOf(`slot-${wobbling}`, () => GHOST.slotPulse(wobbling)).at(clock).opacity ?? 1
         withOpacity(f, pulse, () => {
-          const outline = stoneGeo(geo, slot).outline
-          fillPoly(ctx, outline, '#fff', 0.45)
-          strokePoly(ctx, outline, accent, { width: 1.25, dash: [2.5, 2] })
+          for (const slot of slots) {
+            const outline = stoneGeo(geo, slot).outline
+            fillPoly(ctx, outline, '#fff', 0.45)
+            strokePoly(ctx, outline, accent, { width: 1.25, dash: [2.5, 2] })
+          }
         })
       }
       drawPicture(f, over)

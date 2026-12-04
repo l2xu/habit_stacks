@@ -3,6 +3,7 @@ import { addDays, currentDay, dateOf } from '@/domain/dates'
 import { formingBlocks } from '@/domain/editor'
 import { evaluateAll, isPausedOn, solidBlockIds } from '@/domain/engine'
 import { newId } from '@/domain/id'
+import { crumblesWith, fallsWith, gapAfter, isDue, missedDays } from '@/domain/rhythm'
 import { pickDomain } from '@/domain/state'
 import type { DomainState, Habit, HabitLog, ID, ISODate, LogKey, Tower } from '@/domain/types'
 import { plainTitle } from '@/features/editor/blockDraft'
@@ -62,10 +63,16 @@ export function setTowerDone(s: DomainState, towerId: ID, date: ISODate, done: b
   return (s.towers[towerId]?.blockIds ?? []).reduce((next, id) => setDone(next, id, date, done), s)
 }
 
+/** Ein Tag beim Vorspulen. Blöcke mit Ruhetag bleiben ohne Häkchen – an Ruhetagen zählt es ohnehin nicht. */
 function fillDay(s: DomainState, date: ISODate, plan: DayPlan, pattern: ReadonlySet<ID>): DomainState {
   if (plan === 'none') return s.towerOrder.reduce((next, id) => setTowerDone(next, id, date, false), s)
   let next = s
-  for (const t of liveTowers(s)) for (const id of t.blockIds) if (plan === 'all' || pattern.has(id)) next = setDone(next, id, date, true)
+  for (const t of liveTowers(s)) {
+    for (const id of t.blockIds) {
+      const h = s.habits[id]
+      if (h && isDue(h, date) && (plan === 'all' || pattern.has(id))) next = setDone(next, id, date, true)
+    }
+  }
   return next
 }
 
@@ -108,11 +115,26 @@ export function setWobbling(s: DomainState, habitId: ID, wobbling: boolean): Dom
   return withHabit(s, { ...h, formation: { ...h.formation, missedInRow: wobbling ? s.rules.formationGraceDays : 0 } })
 }
 
-/** Fester Block: an aktiven Tagen in Folge übersprungen (0 … fallAfter − 1). */
+/**
+ * Fester Block: Termine in Folge übersprungen (0 … fallAfter − 1), nämlich die letzten vor heute. Mit Rhythmus zählen
+ * sie so viele Tage, wie bis zum jeweils nächsten Termin vergehen; mehr, als er übersteht, geht nicht.
+ */
 export function setSkips(s: DomainState, habitId: ID, n: number): DomainState {
   const h = s.habits[habitId]
   if (h?.role !== 'stacked' || h.lifecycle !== 'solid') return s
-  return withHabit(s, { ...h, skippedInRow: Math.max(0, Math.min(s.rules.skip.fallAfter - 1, n)) })
+  let missed = 0
+  let days = 0
+  const want = Math.max(0, Math.min(s.rules.skip.fallAfter - 1, n))
+  for (let d = addDays(devToday(s), -1), k = 0; missed < want && k < 60; d = addDays(d, -1), k++) {
+    if (!isDue(h, d)) continue
+    if (fallsWith(s.rules.skip, missed + 1, days + gapAfter(h, d))) break
+    missed++
+    days += gapAfter(h, d)
+  }
+  const next: Habit = { ...h, skippedInRow: missed }
+  if (days !== missed) next.skippedDays = days
+  else delete next.skippedDays
+  return withHabit(s, next)
 }
 
 /** Geist ↔ fest. Ein Geist geht nur, wenn im Turm noch Platz ist (`maxFormingPerTower`). */
@@ -166,13 +188,13 @@ export function towerDebug(s: DomainState, tower: Tower, today: ISODate): TowerD
 
   const { crumbleAfter, fallAfter } = s.rules.skip
   const solids = solidBlockIds(tower, s.habits).map((id) => s.habits[id]!)
-  const crumbling = solids.filter((h) => (h.skippedInRow ?? 0) >= crumbleAfter)
+  const crumbling = solids.filter((h) => crumblesWith(s.rules.skip, missedDays(h)))
   const status = tower.pausedSince
     ? `Pausiert seit ${tower.pausedSince} – die Engine wertet den Turm nicht aus.`
     : solids.length === 0
       ? 'Keine festen Blöcke – nur der Geist folgt seiner Regel (bricht nach 2 Fehltagen).'
       : crumbling.length > 0
-        ? `Bröckelt: ${crumbling.map((h) => `${quoted(h)} ${h.skippedInRow}/${fallAfter}`).join(', ')}.${
+        ? `Bröckelt: ${crumbling.map((h) => `${quoted(h)} ${missedDays(h)}/${fallAfter}`).join(', ')}.${
             crumbling.length === solids.length && solids.length >= 2 ? ' Alle über dem Anker – ohne Häkchen stürzt der Turm ein.' : ''
           }`
         : `Stabil – jeder feste Block bröckelt nach ${crumbleAfter} Tagen ohne Häkchen und fällt nach ${fallAfter}.`

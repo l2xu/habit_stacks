@@ -82,7 +82,8 @@ export class FocusOverlay implements BlockOverlay {
     // Gestaucht um die Unterkante des Blocks.
     withXform(f, { ...scale, origin: { x: geo.S0.x, y: geo.S0.y } }, () => {
       voxel()
-      if (status === 'skipped') skippedCover(f, geo)
+      // Übersprungen oder heute Ruhetag: blass, aber massiv.
+      if (status === 'skipped' || status === 'rest') skippedCover(f, geo)
       if (active && this.charge) chargeOverlay(f, geo, this.charge.get())
       if (active) activeMarker(f, geo)
       if (done) doneBadge(f, geo, justDone ? doneAt : null)

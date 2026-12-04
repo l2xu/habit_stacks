@@ -2,6 +2,7 @@ import { addDays } from '@/domain/dates'
 import { evaluateAll } from '@/domain/engine'
 import type { BlockVM, DomainState, ID, ISODate, TowerNotify, TowerVM } from '@/domain/types'
 import { plainTitle } from '@/features/editor/blockDraft'
+import { missedDay } from '@/features/news/news'
 import { buildTowerVM } from '@/store/selectors'
 
 /** Eine geplante Push-Nachricht – so geht sie an den Server (`public/push/api.php`). */
@@ -50,7 +51,7 @@ export function planPushes(state: DomainState, today: ISODate, nowMs: number, da
       if (!tower || tower.pausedSince || !isNotifyOn(notify)) continue
       const at = pushTime(day, notify.time, dayStartsAtHour, devDayOffset)
       if (at <= nowMs) continue
-      const message = towerMessage(buildTowerVM(s, tower, day), notify)
+      const message = towerMessage(buildTowerVM(s, tower, day), notify, day)
       if (message) out.push({ at, towerId: id, ...message })
     }
   }
@@ -59,14 +60,14 @@ export function planPushes(state: DomainState, today: ISODate, nowMs: number, da
 
 /**
  * Nachricht eines Turms für einen Tag. Warnungen gehen vor (höchstens zwei Zeilen, die dringendste zuerst),
- * sonst die Erinnerung. null: heute ist alles erledigt oder es gibt nichts zu sagen.
+ * sonst die Erinnerung. Blöcke mit Ruhetag zählen nicht. null: heute ist alles erledigt oder es gibt nichts zu sagen.
  */
-export function towerMessage(vm: TowerVM, notify: TowerNotify): { title: string; body: string } | null {
-  const due = vm.blocks.filter((b) => !b.upcoming)
+export function towerMessage(vm: TowerVM, notify: TowerNotify, today: ISODate): { title: string; body: string } | null {
+  const due = vm.blocks.filter((b) => !b.upcoming && !b.rest)
   const open = due.filter((b) => !b.doneToday).length
   if (open === 0) return null
   const title = plainTitle(vm.name)
-  const warnings = notify.warn ? warningLines(vm) : []
+  const warnings = notify.warn ? warningLines(vm, today) : []
   if (warnings.length > 0) return { title, body: warnings.slice(0, 2).join('\n') }
   return notify.remind ? { title, body: reminderLine(vm, open, due.length) } : null
 }
@@ -79,16 +80,20 @@ function names(blocks: BlockVM[]): string {
   return q.length > 1 ? `${q.slice(0, -1).join(', ')} und ${q.at(-1)}` : (q[0] ?? '')
 }
 
-/** Was heute verloren gehen kann – Einsturz und Abfallen zuerst, dann der wackelnde Geist, dann Bröckeln. */
-function warningLines(vm: TowerVM): string[] {
+/**
+ * Was heute verloren gehen kann – Einsturz und Abfallen zuerst, dann der wackelnde Geist, dann Bröckeln. Blöcke mit
+ * Ruhetag lassen sich heute nicht retten; für sie warnt erst die Nachricht an ihrem Termin.
+ */
+function warningLines(vm: TowerVM, today: ISODate): string[] {
   const lines: string[] = []
-  const crumbling = vm.blocks.filter((b) => b.visual === 'crumbling' && !b.doneToday)
+  const allCrumbling = vm.blocks.filter((b) => b.visual === 'crumbling' && !b.doneToday)
+  const crumbling = allCrumbling.filter((b) => !b.rest)
   const falling = crumbling.filter((b) => b.fallIn === 1)
   const starting = crumbling.filter((b) => b.fallIn !== 1)
-  const wobbling = vm.blocks.filter((b) => b.wobbling)
+  const wobbling = vm.blocks.filter((b) => b.wobbling && !b.rest)
 
-  if (vm.collapsing) {
-    const n = Math.max(...crumbling.map((b) => b.fallIn ?? 1))
+  if (vm.collapsing && crumbling.length > 0) {
+    const n = Math.max(...allCrumbling.map((b) => b.fallIn ?? 1))
     lines.push(
       n <= 1
         ? 'Einsturz droht! Erledige heute alles, sonst stürzt der Turm morgen früh ein.'
@@ -98,7 +103,8 @@ function warningLines(vm: TowerVM): string[] {
     lines.push(`${names(falling)} ${falling.length === 1 ? 'fällt' : 'fallen'} morgen früh ab – heute erledigen!`)
   }
   if (wobbling.length > 0) {
-    lines.push(`${names(wobbling)} wackelt – gestern verpasst. Heute erledigen, sonst bricht der Geist weg.`)
+    const when = wobbling.length === 1 ? missedDay(wobbling[0]!.prevDue, today) : 'zuletzt'
+    lines.push(`${names(wobbling)} wackelt – ${when} verpasst. Heute erledigen, sonst bricht der Geist weg.`)
   }
   if (!vm.collapsing && starting.length > 0) {
     const n = Math.min(...starting.map((b) => b.fallIn ?? 2))

@@ -1,6 +1,7 @@
 import { addDays, dateOf } from './dates'
 import { evaluateTowerRange, isPausedOn, solidifyOnCompletion } from './engine'
 import { newId } from './id'
+import { fallsWith, gapAfter, isDue, rhythmStartsOn } from './rhythm'
 import type { DomainState, FormationProgress, Habit, ID, ISODate, LogKey, Tower, TowerEvent, TowerEventType } from './types'
 
 /**
@@ -29,8 +30,9 @@ export function canEditDay(s: Pick<DomainState, 'towers' | 'rules' | 'settings'>
 }
 
 /**
- * Blöcke, die an einem Tag auf dem Turm standen, von unten nach oben: was heute steht und da schon gestapelt war,
- * danach gebrochene und abgefallene Blöcke bis einschließlich ihres Verlusttags. Abgebaute Blöcke zählen nicht.
+ * Blöcke, die an einem Tag auf dem Turm standen und fällig waren, von unten nach oben: was heute steht und da schon
+ * gestapelt war, danach gebrochene und abgefallene Blöcke bis einschließlich ihres Verlusttags. Abgebaute Blöcke
+ * zählen nicht, Blöcke mit Ruhetag (Rhythmus) auch nicht.
  */
 export function blocksOnDay(s: Pick<DomainState, 'towers' | 'habits' | 'events' | 'settings'>, towerId: ID): (date: ISODate) => Habit[] {
   const tower = s.towers[towerId]
@@ -48,8 +50,8 @@ export function blocksOnDay(s: Pick<DomainState, 'towers' | 'habits' | 'events' 
     date < created
       ? []
       : [
-          ...standing.filter((h) => blockStart(h, hour) <= date),
-          ...lost.filter(({ h, lostOn }) => blockStart(h, hour) <= date && date <= lostOn).map(({ h }) => h),
+          ...standing.filter((h) => blockStart(h, hour) <= date && isDue(h, date)),
+          ...lost.filter(({ h, lostOn }) => blockStart(h, hour) <= date && date <= lostOn && isDue(h, date)).map(({ h }) => h),
         ]
 }
 
@@ -213,28 +215,39 @@ function lossDay(h: Habit, losses: Map<ID, Loss>): ISODate | null {
 
 /**
  * Rechnet einen Block auf den Stand vor `from` zurück – so, wie ihn die Engine nach dem Vortag hinterlassen hatte.
- * Dafür zählt sie mit den alten Logs nach, was die Engine ab `from` daraus gemacht hat (Pausentage zählen nicht).
+ * Dafür zählt sie mit den alten Logs nach, was die Engine ab `from` daraus gemacht hat (Pausentage und Ruhetage
+ * zählen nicht, ein Häkchen bringt so viele Würfel wie in der Engine).
  */
 function rewinder(prev: DomainState, tower: Tower, from: ISODate) {
   const created = dateOf(tower.createdAt, prev.settings.dayStartsAtHour)
-  const counts = (d: ISODate) => d >= created && !isPausedOn(tower, d)
+  const counts = (h: Habit, d: ISODate) => d >= created && !isPausedOn(tower, d) && isDue(h, d)
   const done = (id: ID, d: ISODate) => `${id}|${d}` in prev.logs
   const { skip, formationGraceDays } = prev.rules
 
-  /** Tage ohne Häkchen direkt vor `from`, zurück bis nach `after`; höchstens `cap`. */
-  const missesBefore = (id: ID, after: ISODate, cap: number) => {
-    let n = 0
-    for (let d = addDays(from, -1); d > after && n < cap; d = addDays(d, -1)) {
-      if (!counts(d)) continue
-      if (done(id, d)) break
-      n++
+  /**
+   * Verpasste Termine direkt vor `from` und die Tage, die sie abdecken – zurück bis nach `after`, bis zum letzten
+   * Häkchen oder bis zum Beginn des Rhythmus (dort zählt die Engine neu). `stop`: Wäre der Stand damit schon
+   * gefallen oder gebrochen, endet die Zählung davor.
+   */
+  const missesBefore = (h: Habit, after: ISODate, stop: (missed: number, days: number) => boolean) => {
+    let missed = 0
+    let days = 0
+    for (let d = addDays(from, -1); d > after; d = addDays(d, -1)) {
+      if (counts(h, d)) {
+        if (done(h.id, d)) break
+        const gap = gapAfter(h, d)
+        if (stop(missed + 1, days + gap)) break
+        missed++
+        days += gap
+      }
+      if (rhythmStartsOn(h, d)) break
     }
-    return n
+    return { missed, days }
   }
-  /** Erledigte Tage von `a` bis `b`. */
-  const doneIn = (id: ID, a: ISODate, b: ISODate) => {
+  /** Würfel aus den Häkchen von `a` bis `b`. */
+  const doneIn = (h: Habit, a: ISODate, b: ISODate) => {
     let n = 0
-    for (let d = a; d <= b; d = addDays(d, 1)) if (counts(d) && done(id, d)) n++
+    for (let d = a; d <= b; d = addDays(d, 1)) if (counts(h, d) && done(h.id, d)) n += gapAfter(h, d)
     return n
   }
 
@@ -247,27 +260,30 @@ function rewinder(prev: DomainState, tower: Tower, from: ISODate) {
       const back: Habit = { ...h }
       delete back.endedAt
 
-      // Vor `from` schon fest: Nur die Fehltage seit dem letzten Häkchen zählen.
+      // Vor `from` schon fest: Nur die verpassten Termine seit dem letzten Häkchen zählen.
       if (solidNow && (solidOn === undefined || solidOn < from)) {
-        const skipped = missesBefore(h.id, solidOn ?? addDays(start, -1), skip.fallAfter - 1)
+        const { missed, days } = missesBefore(h, solidOn ?? addDays(start, -1), (m, d) => fallsWith(skip, m, d))
         back.lifecycle = 'solid'
-        if (skipped > 0 || h.skippedInRow !== undefined) back.skippedInRow = skipped
+        if (missed > 0 || h.skippedInRow !== undefined) back.skippedInRow = missed
+        if (days !== missed) back.skippedDays = days
+        else delete back.skippedDays
         return back
       }
       if (!f) return null
 
-      // Vor `from` noch ein Geist: Würfel ab `from` wieder abziehen, Fehltage davor neu zählen.
+      // Vor `from` noch ein Geist: Würfel ab `from` wieder abziehen, verpasste Termine davor neu zählen.
       const end = h.lifecycle === 'forming' ? f.evaluatedThrough : h.lifecycle === 'broken' ? (f.brokenOn ?? null) : (solidOn ?? null)
-      const doneSince = (a: ISODate) => (end === null ? 0 : doneIn(h.id, a, end))
+      const doneSince = (a: ISODate) => (end === null ? 0 : doneIn(h, a, end))
       const formation: FormationProgress = {
         startedOn: start,
         doneDays: Math.max(0, f.doneDays - doneSince(from > start ? from : start)),
-        missedInRow: missesBefore(h.id, addDays(start, -1), formationGraceDays),
+        missedInRow: missesBefore(h, addDays(start, -1), (m) => m > formationGraceDays).missed,
         evaluatedThrough: from > start ? addDays(from, -1) : null,
       }
       back.lifecycle = 'forming'
       back.formation = formation
       delete back.skippedInRow
+      delete back.skippedDays
       // Erst in diesem Lauf fest geworden: Startete der Geist mit Gedächtnis-Bonus, war er schon früher einmal fest.
       if (solidNow) {
         if (f.doneDays - doneSince(start) > 0) back.wasSolid = true

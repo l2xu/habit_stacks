@@ -118,9 +118,9 @@ describe('Stapeln', () => {
 describe('Bearbeiten', () => {
   it('ändert Farbe und Aktion, der Titel bleibt fest', () => {
     const s = fresh()
-    const r = updateBlock(s, 'a', { color: 'rose', action: { kind: 'timer', durationSec: 119.6 } })
+    const r = updateBlock(s, 'a', { color: 'rose', action: { kind: 'timer', durationSec: 119.6 } }, D0)
     expect(r.habits.a).toMatchObject({ title: 'Zähne putzen', color: 'rose', action: { kind: 'timer', durationSec: 120 } })
-    expect(updateBlock(r, 'a', { color: 'rose' })).toBe(r)
+    expect(updateBlock(r, 'a', { color: 'rose' }, D0)).toBe(r)
   })
 
   it('sortiert alle Blöcke außer dem Anker frei – auch den Geist', () => {
@@ -224,7 +224,7 @@ describe('Pausieren', () => {
       [base, (d) => renameTower(d, 't', 'Neu')],
       [base, (d) => moveTower(d, 't', 1)],
       [base, (d) => stackBlock(d, 't', block('Neu'), D0, ms(D0), 'n')],
-      [base, (d) => updateBlock(d, 'b', { color: 'rose' })],
+      [base, (d) => updateBlock(d, 'b', { color: 'rose' }, D0)],
       [base, (d) => moveBlock(d, 'c', -1)],
       [base, (d) => removeBlock(d, 'b', D0, ms(D0))],
       [base, (d) => restackBlock(d, 'x', D0, ms(D0))],
