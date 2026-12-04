@@ -9,6 +9,7 @@ import { PanelHeader } from '@/ui/PanelHeader'
 import { PixelButton } from '@/ui/PixelButton'
 import { PixelIcon } from '@/ui/PixelIcon'
 import { COFFEE, GAMEPAD, GLOBE, OCTOCAT, type PixelSprite } from '@/ui/sprites'
+import { UpdateNotice } from '@/features/update/UpdateNotice'
 import { DataSection } from './DataSection'
 
 /** Spielraum für die Tagesgrenze: Mitternacht bis 6 Uhr morgens. */
@@ -45,6 +46,7 @@ export function SettingsPanel({ onClose, onDev }: { onClose: () => void; onDev?:
         <br />
         {import.meta.env.DEV ? 'Entwicklung' : `Build ${__BUILD_TIME__}`}
       </p>
+      <UpdateNotice />
     </>
   )
 }
