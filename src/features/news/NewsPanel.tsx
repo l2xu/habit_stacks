@@ -53,17 +53,21 @@ export function NewsPanel({ item, index, total, onNext, onSkipAll }: NewsPanelPr
       <div className="flex gap-3">
         <div className={`px-frame ${tone.frame} grid size-12 shrink-0 place-items-center`}>{tone.icon}</div>
         <div className="min-w-0 flex-1">
-          <p className="text-[12px] leading-none font-bold tracking-wide text-ink-soft uppercase">
-            Neuigkeit {index} von {total}
-          </p>
-          <h2 className="mt-1 text-[18px] leading-tight font-semibold">{item.title}</h2>
+          <div className="flex items-start justify-between gap-2">
+            <h2 className="text-[18px] leading-tight font-semibold">{item.title}</h2>
+            {total > 1 && (
+              <span className="shrink-0 pt-1 font-micro text-[11px] leading-none text-ink-soft" aria-label={`Neuigkeit ${index} von ${total}`}>
+                {index}/{total}
+              </span>
+            )}
+          </div>
           <p className="mt-1 text-[14px] leading-snug text-ink-soft">{item.body}</p>
         </div>
       </div>
       <div className="mt-3 flex items-center justify-between gap-3">
         {index < total ? (
           <button type="button" onClick={onSkipAll} className="cursor-pointer py-1 text-[14px] text-ink-soft underline decoration-2 underline-offset-4 hover:text-ink">
-            Alle als gelesen markieren
+            Alle überspringen
           </button>
         ) : (
           <span />

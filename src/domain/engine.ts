@@ -41,31 +41,6 @@ export function evaluateAll(state: DomainState, today: ISODate, nowMs = Date.now
 }
 
 /**
- * Wertet einen einzelnen Turm für die Tage `from` … `through` aus – fürs Nachtragen (`domain/retro.ts`), nachdem
- * der Turm auf den Stand vor `from` zurückgerechnet wurde. `lastEvaluatedOn` bleibt unverändert.
- * Gibt den neuen Zustand und die dabei entstandenen Ereignisse zurück (noch nicht in `events` eingetragen).
- */
-export function evaluateTowerRange(
-  state: DomainState,
-  towerId: ID,
-  from: ISODate,
-  through: ISODate,
-  nowMs = Date.now(),
-): { state: DomainState; events: TowerEvent[] } {
-  const ctx: Ctx = {
-    towers: { ...state.towers },
-    habits: { ...state.habits },
-    events: [],
-    rules: state.rules,
-    dayStartsAtHour: state.settings.dayStartsAtHour,
-    now: new Date(nowMs).toISOString(),
-    isDone: (habitId, date) => `${habitId}|${date}` in state.logs,
-  }
-  for (let d = from; d <= through; d = addDays(d, 1)) evaluateTowerDay(ctx, towerId, d)
-  return { state: { ...state, towers: ctx.towers, habits: ctx.habits }, events: ctx.events }
-}
-
-/**
  * Das letzte fehlende Häkchen macht den Geist sofort fest – noch am selben Tag, nicht erst am nächsten Morgen.
  * Aufruf direkt nach dem Häkchen (Log für `date` liegt schon vor). Schreibt `block_solidified` als Neuigkeit;
  * die Engine wertet den Block am nächsten Morgen dann als festen Block aus (an `date` erledigt).
@@ -148,7 +123,8 @@ function evaluateTowerDay(ctx: Ctx, towerId: ID, d: ISODate) {
   if (isPausedOn(tower, d) || dateOf(tower.createdAt, ctx.dayStartsAtHour) > d) return
   // Zuerst die Blöcke, die zu Tagesbeginn schon fest waren – ein heute verfestigter Geist zählt noch nicht.
   const fallen = evaluateSolids(ctx, towerId, d)
-  // Normalerweise höchstens ein Geist (`maxFormingPerTower`); nach dem Nachtragen können es kurz zwei sein.
+  // Normalerweise höchstens ein Geist (`maxFormingPerTower`). Das frühere Nachtragen konnte zwei hinterlassen –
+  // auch dann zählen beide weiter.
   const forming = ctx.towers[towerId]!.blockIds.flatMap((id) => {
     const h = ctx.habits[id]
     return h?.lifecycle === 'forming' ? [h] : []

@@ -6,7 +6,7 @@ import { addDays } from './dates'
 import { restackBlock, stackBlock, updateBlock } from './editor'
 import { evaluateAll, solidifyOnCompletion } from './engine'
 import { createFocusSession } from './focus'
-import { blocksOnDay, canEditDay, setPastDone } from './retro'
+import { blocksOnDay } from './history'
 import { checksToSolid, cleanRhythm, gapAfter, isDue, nextDue, plannedBlock, prevDue, weekdayOf } from './rhythm'
 import { createEmptyState } from './state'
 import type { DomainState, Habit, ISODate, Rhythm, TowerEvent, Weekday } from './types'
@@ -300,46 +300,6 @@ describe('Rhythmus – Stapeln, Fokus-Modus, Ansicht', () => {
     const on = blocksOnDay(s, 't')
     expect(on(D0).map((h) => h.id)).toEqual(['a', 'b'])
     expect(on(day(1)).map((h) => h.id)).toEqual(['a'])
-  })
-})
-
-describe('Rhythmus – Nachtragen', () => {
-  it('nur an Terminen: An einem Ruhetag lässt sich der Block nicht abhaken', () => {
-    const s = evaluateAll(world([ANCHOR, { id: 'b', rhythm: MO_DO }]), day(5))
-    expect(canEditDay(s, 't', day(1), day(5))).toBe(true)
-    expect(setPastDone(s, 't', day(1), { b: true }, day(5), ms(day(5)))).toBe(s)
-  })
-
-  it('ein nachgetragener Termin heilt den bröckelnden Block, als wäre er damals erledigt worden', () => {
-    const base = done(world([ANCHOR, { id: 'b', rhythm: WEEKLY_MO }]), 'a', [0, 1, 2, 3, 4])
-    const s = evaluateAll(base, day(5))
-    expect(s.habits.b).toMatchObject({ skippedInRow: 1, skippedDays: 7 })
-    const r = setPastDone(s, 't', D0, { b: true }, day(5), ms(day(5)))
-    expect(r.habits.b).toMatchObject({ lifecycle: 'solid', skippedInRow: 0 })
-    expect(r.habits.b!.skippedDays).toBeUndefined()
-    expect(r.events.filter((e) => e.type === 'block_crumbling')).toEqual([])
-  })
-
-  it('ein nachgetragener Termin bringt dem Geist seine Würfel – genau wie Tag für Tag ausgewertet', () => {
-    const base = world([ANCHOR, { id: 'g', rhythm: MO_DO, formingFrom: D0 }])
-    const s = evaluateAll(done(base, 'g', [3]), day(5))
-    const r = setPastDone(s, 't', D0, { g: true }, day(5), ms(day(5)))
-    const direct = evaluateAll(done(base, 'g', [0, 3]), day(5))
-    expect(r.habits.g).toEqual(direct.habits.g)
-    expect(r.habits.g!.formation!.doneDays).toBe(7)
-  })
-
-  it('rechnet über einen Rhythmus-Wechsel hinweg richtig zurück', () => {
-    // Fester, täglicher Block: Tag 0 und 1 verpasst, an Tag 2 (Mi) auf Mo + Do umgestellt.
-    let s = done(world([ANCHOR, { id: 'b' }]), 'a', [0, 1, 2, 3, 4, 5])
-    s = evaluateAll(s, day(2)) // Tag 0 und 1 verpasst → bröckelt
-    s = updateBlock(s, 'b', { rhythm: MO_DO }, day(2))
-    s = evaluateAll(s, day(5)) // Ruhetag Mi, Do (Tag 3) verpasst, Fr Ruhetag
-    const direct = s
-    expect(direct.habits.b).toMatchObject({ skippedInRow: 1, skippedDays: 4 })
-    // Tag 1 nachtragen: vor dem Wechsel – danach zählt es ohnehin neu, am Stand ändert sich nichts.
-    const r = setPastDone(s, 't', day(1), { b: true }, day(5), ms(day(5)))
-    expect(r.habits.b).toMatchObject({ skippedInRow: 1, skippedDays: 4 })
   })
 })
 

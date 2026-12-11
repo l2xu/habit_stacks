@@ -61,13 +61,15 @@ App [selbst hosten](#selbst-hosten).
 - Der Timer läuft im Hintergrund und nach einem Neuladen weiter.
 - Zum Schluss eine Zusammenfassung mit Kette, übersprungenen Blöcken und Streak.
 
-### Streak & Nachtragen
-- Antippen des Streaks öffnet den **ganzen Verlauf** als Monatskalender (alles, teilweise, verpasst, Pause) mit Rekord.
-- Ein Tag zeigt, welche Blöcke erledigt waren. Unter **„Tage nachtragen“** lassen sich die letzten 7 Tage einzeln
-  abhaken oder korrigieren.
-- Der Turm wird dabei **sofort neu berechnet**, als wäre der Tag damals so abgehakt worden: Bröckeln verschwindet,
-  abgefallene oder weggebrochene Blöcke kehren an ihren Platz zurück. Umgekehrt kann ein entferntes Häkchen einen Block
-  nachträglich fallen lassen.
+### Streak-Verlauf
+- Antippen des Streaks (🔥 mit Zahl) öffnet den **ganzen Verlauf** als Monatskalender (alles, teilweise, verpasst,
+  Pause) mit Rekord.
+- Ein Tag zeigt, welche Blöcke erledigt waren. Abgehakt wird nur am selben Tag – vergessene Tage lassen sich nicht
+  nachholen.
+
+### Aufgeräumte Oberfläche
+- Icons statt langer Texte; Erklärungen stecken hinter einem kleinen **ⓘ** und erscheinen beim Antippen (mit der Maus
+  beim Darüberfahren).
 
 ### Neuigkeiten
 - Beim Öffnen zeigt die App, was seit dem letzten Mal passiert ist (Block verfestigt, bröckelt, abgefallen, Turm
@@ -105,7 +107,6 @@ App [selbst hosten](#selbst-hosten).
 | Pausierter Turm | Es passiert **nichts**, bis du ihn fortsetzt |
 | Gedächtnis-Bonus beim Neu-Stapeln | **18 von 28 Tagen** (für Blöcke, die schon einmal fest waren) |
 | Neuer Tag beginnt um | **4:00 Uhr** (einstellbar 0–6 Uhr) |
-| Nachtragen | die letzten **7 Tage** bis gestern, der Turm wird neu berechnet |
 | Rhythmus | täglich, **Wochentage** oder **alle 2–7 Tage**; der Anker bleibt immer täglich |
 | Häkchen mit Rhythmus | zählt **so viele Tage, wie bis zum nächsten Termin vergehen** (wöchentlich 7 → nach 4 Häkchen fest) |
 
@@ -117,9 +118,6 @@ App [selbst hosten](#selbst-hosten).
 - **Fester Block:** Er braucht kein tägliches Häkchen, aber nach 2 Tagen ohne bröckelt er und nach 4 fällt er ab.
   Einmal erledigen genügt, dann steht er wieder sicher.
 - **Heute ist immer offen.** Ausgewertet wird erst am nächsten Morgen.
-- **Nachtragen:** Vergessene Häkchen der letzten 7 Tage lassen sich im Streak-Verlauf nachholen (oder falsche
-  entfernen). Der Turm rechnet ab diesem Tag neu. Blöcke, die du seitdem abgebaut oder neu gestapelt hast, bleiben,
-  wie sie sind.
 - **Pausieren** (z. B. im Urlaub): Der Turm bekommt ein Schloss, nichts geht verloren, der Streak läuft weiter.
 - **Schutthaufen:** Verlorene Blöcke lassen sich als Geist neu stapeln. Ihre Historie bleibt erhalten.
 - **Streak:** aktive Tage am Stück mit mindestens einem erledigten Block. Reine Anzeige, pausierte Tage werden

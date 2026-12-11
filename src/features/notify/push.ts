@@ -22,7 +22,7 @@ export function pushStatusText(status: PushStatus | null): string {
     case null:
       return 'Wird geprüft …'
     case 'on':
-      return 'Auf diesem Gerät aktiv. Der Push-Server kennt dafür nur die geplanten Nachrichten (Turm, Uhrzeit, Text).'
+      return 'Auf diesem Gerät aktiv.'
     case 'off':
       return 'Auf diesem Gerät noch nicht angemeldet.'
     case 'install':

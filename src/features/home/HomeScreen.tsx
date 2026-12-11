@@ -27,8 +27,8 @@ import { WorldStage } from './WorldStage'
 const DOCK_INSET = 90
 /** Solange eine Neuigkeit offen ist, rückt der Turm über das Panel, damit die Animation sichtbar bleibt. */
 const NEWS_SPACE = 150
-/** Übersicht: Platz für den Bedienhinweis am unteren Rand. */
-const HINT_INSET = 44
+/** Übersicht: etwas Luft zum unteren Rand. */
+const OVERVIEW_INSET = 16
 
 /** Was im Bottom-Sheet liegt: Editor-Ansicht, Streak-Verlauf, Einstellungen oder DevTools (vorübergehend). */
 type SheetRoute = EditorRoute | { kind: 'streak'; towerId: ID } | { kind: 'settings' } | { kind: 'dev'; towerId: ID | null }
@@ -36,7 +36,8 @@ type SheetRoute = EditorRoute | { kind: 'streak'; towerId: ID } | { kind: 'setti
 /**
  * Zwei Ansichten derselben Insel: Übersicht (alle Türme mit Name und Höhe) und Detailansicht
  * (Kamera auf einem Turm, dazu Warnung bei Gefahr, Lineal und unten die Leiste mit Streak und Start).
- * Antippen öffnet einen Turm, gedrückt halten öffnet den Editor. Der Streak öffnet den Verlauf zum Nachtragen.
+ * Antippen öffnet einen Turm, gedrückt halten öffnet den Editor (der Hinweis steckt hinter dem ⓘ oben links).
+ * Der Streak öffnet den Verlauf als Kalender.
  */
 export function HomeScreen({ introDone }: { introDone: boolean }) {
   const today = useToday()
@@ -143,7 +144,7 @@ export function HomeScreen({ introDone }: { introDone: boolean }) {
   const insets = useMemo(
     () => ({
       top: safe.top + TOP_BAR_H + riskH + 6,
-      bottom: safe.bottom + (isOpen ? DOCK_INSET + (hasNews ? NEWS_SPACE : 0) : HINT_INSET),
+      bottom: safe.bottom + (isOpen ? DOCK_INSET + (hasNews ? NEWS_SPACE : 0) : OVERVIEW_INSET),
     }),
     [isOpen, riskH, hasNews, safe],
   )
@@ -183,6 +184,7 @@ export function HomeScreen({ introDone }: { introDone: boolean }) {
         <div className="pointer-events-none absolute inset-x-0 top-0 z-20 pt-(--safe-top)">
           <TopBar
             tower={open}
+            showHelp={towers.length > 0}
             onBack={backToOverview}
             onEdit={() => open && editTower(open.id)}
             onSettings={() => openSheet({ kind: 'settings' })}
@@ -249,21 +251,6 @@ export function HomeScreen({ introDone }: { introDone: boolean }) {
           )}
         </AnimatePresence>
 
-        <AnimatePresence>
-          {!open && towers.length > 0 && (
-            <motion.p
-              key="hint"
-              className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--safe-bottom)+12px)] z-10 flex justify-center"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-            >
-              <span className="px-frame px-3 pt-1.5 pb-2 text-[13px] leading-none text-ink-soft [--px:2px]">
-                Antippen: ansehen · Halten: bearbeiten
-              </span>
-            </motion.p>
-          )}
-        </AnimatePresence>
       </main>
 
       <Sheet open={sheet !== null} onClose={closeSheet} labelledBy={SHEET_TITLE_ID} contentKey={sheet ? JSON.stringify(sheet) : undefined}>

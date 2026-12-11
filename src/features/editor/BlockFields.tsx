@@ -3,22 +3,41 @@ import { INTERVAL_MAX, INTERVAL_MIN, weekdayOf } from '@/domain/rhythm'
 import type { Weekday } from '@/domain/types'
 import { useToday } from '@/hooks/useToday'
 import { FieldLabel, Segmented, Stepper, TextField } from '@/ui/controls'
+import { PixelIcon } from '@/ui/PixelIcon'
+import { CHECK, HOURGLASS } from '@/ui/sprites'
 import { ColorPicker } from './ColorPicker'
 import { stepMinutes, TIMER_MINUTES, TITLE_MAX, WEEKDAY_SHORT, type BlockDraft } from './blockDraft'
 
 interface BlockFieldsProps {
   draft: BlockDraft
   onChange: (draft: BlockDraft) => void
-  /** Ohne Titelfeld: bestehende Blöcke werden nicht umbenannt. */
-  title?: { label: string; placeholder: string }
-  /** Rhythmus-Auswahl – nur gestapelte Blöcke; der Anker bleibt täglich. Darunter ein Hinweis. */
-  rhythm?: { hint?: ReactNode }
+  /** Ohne Titelfeld: bestehende Blöcke werden nicht umbenannt. `tip` erklärt das Feld hinter einem ⓘ. */
+  title?: { label: string; placeholder: string; tip?: ReactNode }
+  /** Rhythmus-Auswahl – nur gestapelte Blöcke; der Anker bleibt täglich. `tip` hinter dem ⓘ, `note` sichtbar darunter. */
+  rhythm?: { tip?: ReactNode; note?: ReactNode }
   onSubmit: () => void
 }
 
+/** Icons in currentColor – die gewählte Taste ist dunkel. */
 const KINDS = [
-  { value: 'check', label: 'Abhaken' },
-  { value: 'timer', label: 'Timer' },
+  {
+    value: 'check',
+    label: (
+      <span className="flex items-center justify-center gap-2">
+        <PixelIcon sprite={CHECK} px={1.5} colors={{ X: 'currentColor' }} />
+        Abhaken
+      </span>
+    ),
+  },
+  {
+    value: 'timer',
+    label: (
+      <span className="flex items-center justify-center gap-2">
+        <PixelIcon sprite={HOURGLASS} px={1.5} colors={{ X: 'currentColor' }} />
+        Timer
+      </span>
+    ),
+  },
 ] as const
 
 const RHYTHMS = [
@@ -39,7 +58,15 @@ export function BlockFields({ draft, onChange, title, rhythm, onSubmit }: BlockF
   return (
     <div className="grid gap-4">
       {title && (
-        <TextField label={title.label} value={draft.title} onChange={(t) => set({ title: t })} placeholder={title.placeholder} maxLength={TITLE_MAX} onEnter={onSubmit} />
+        <TextField
+          label={title.label}
+          tip={title.tip}
+          value={draft.title}
+          onChange={(t) => set({ title: t })}
+          placeholder={title.placeholder}
+          maxLength={TITLE_MAX}
+          onEnter={onSubmit}
+        />
       )}
       <div>
         <FieldLabel>Farbe</FieldLabel>
@@ -63,7 +90,7 @@ export function BlockFields({ draft, onChange, title, rhythm, onSubmit }: BlockF
       </div>
       {rhythm && (
         <div>
-          <FieldLabel>Rhythmus</FieldLabel>
+          <FieldLabel tip={rhythm.tip}>Rhythmus</FieldLabel>
           <Segmented
             label="Rhythmus"
             value={draft.rhythm}
@@ -102,7 +129,7 @@ export function BlockFields({ draft, onChange, title, rhythm, onSubmit }: BlockF
               />
             </div>
           )}
-          {rhythm.hint && <p className="mt-1.5 text-[13px] leading-snug text-ink-soft">{rhythm.hint}</p>}
+          {rhythm.note && <p className="mt-1.5 text-[13px] leading-snug text-ink-soft">{rhythm.note}</p>}
         </div>
       )}
     </div>

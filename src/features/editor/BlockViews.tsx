@@ -14,6 +14,8 @@ import { ConfirmButton } from '@/ui/ConfirmButton'
 import { Section, SettingRow } from '@/ui/controls'
 import { PanelHeader } from '@/ui/PanelHeader'
 import { PixelButton } from '@/ui/PixelButton'
+import { RUBBLE, TRASH } from '@/ui/sprites'
+import { Tip } from '@/ui/Tip'
 import { BlockFields } from './BlockFields'
 import { BlockPreview } from './BlockPreview'
 import { draftFrom, draftRhythm, draftToInput, draftValid, emptyDraft, nextColor, plainTitle, rhythmLabel, type EditorRoute } from './blockDraft'
@@ -54,15 +56,27 @@ export function NewBlockView({ towerId, first, onNavigate, onClose }: ViewProps 
 
   return (
     <>
-      <PanelHeader
-        title={first ? 'Erste Gewohnheit stapeln' : 'Block stapeln'}
-        subtitle={first ? `${vm.name} steht. Was machst du direkt nach deinem Anker?` : vm.name}
-        onBack={first ? undefined : back}
-        onClose={onClose}
-      />
+      <PanelHeader title={first ? 'Erste Gewohnheit stapeln' : 'Block stapeln'} subtitle={vm.name} onBack={first ? undefined : back} onClose={onClose} />
       <div className="mt-4 grid gap-4">
         <p className="text-[17px] leading-snug">
-          Nach <strong className="font-semibold">„{plainTitle(cue.title)}“</strong> werde ich …
+          Nach <strong className="font-semibold">„{plainTitle(cue.title)}“</strong> werde ich …{' '}
+          <Tip
+            label="So wird ein Block fest"
+            content={
+              plan ? (
+                <>
+                  Neue Blöcke starten als Geist. An Ruhetagen zählt er nicht. Jedes Häkchen bringt so viele Würfel, wie Tage bis zum nächsten Termin
+                  vergehen (hier {plan.perCheck.join(' bzw. ')}) – nach {plan.checks} Häkchen ist der Block fest. Einen Termin verpassen ist okay, zwei
+                  hintereinander nicht.
+                </>
+              ) : (
+                <>
+                  Neue Blöcke starten als Geist. Jeder erledigte Tag bringt einen Würfel, am {formationDays}. ist der Block fest. Einen Tag verpassen ist
+                  okay, zweimal hintereinander nicht.
+                </>
+              )
+            }
+          />
         </p>
         <BlockPreview
           block={{
@@ -81,23 +95,9 @@ export function NewBlockView({ towerId, first, onNavigate, onClose }: ViewProps 
           draft={draft}
           onChange={setDraft}
           title={{ label: 'Neue Gewohnheit', placeholder: 'z. B. 10 Min. lesen' }}
-          rhythm={{ hint: plan === undefined ? 'Wähle mindestens einen Tag.' : plan?.first ? `Erster Termin ${comingDay(plan.first, today)}.` : undefined }}
+          rhythm={{ note: plan === undefined ? 'Wähle mindestens einen Tag.' : plan?.first ? `Erster Termin ${comingDay(plan.first, today)}.` : undefined }}
           onSubmit={submit}
         />
-        <p className="text-[13px] leading-snug text-ink-soft">
-          {plan ? (
-            <>
-              Neue Blöcke starten als Geist. An Ruhetagen zählt er nicht und lässt sich nicht abhaken. Jedes Häkchen bringt so viele Würfel, wie Tage bis zum nächsten
-              Termin vergehen (hier {plan.perCheck.join(' bzw. ')}) – nach {plan.checks} Häkchen ist der Block fest. Einen Termin verpassen ist okay – zwei
-              hintereinander nicht.
-            </>
-          ) : (
-            <>
-              Neue Blöcke starten als Geist. Jeder erledigte Tag bringt einen Würfel, bis der Geist voll ist. Am {formationDays}. erledigten Tag wird der Block fest.
-              Einen Tag verpassen ist okay – zweimal hintereinander nicht.
-            </>
-          )}
-        </p>
         <PixelButton variant="go" disabled={!valid} onClick={submit} className="h-12 text-[17px] font-semibold text-paper">
           Stapeln
         </PixelButton>
@@ -145,23 +145,36 @@ export function EditBlockView({ towerId, habitId, onNavigate, onClose }: ViewPro
     back()
   }
 
-  const rhythmHint =
-    rhythm === null
-      ? 'Wähle mindestens einen Tag.'
-      : rhythmChanged
-        ? block.visual === 'forming'
-          ? 'Gilt ab heute. Die Würfel bleiben, ein Wackeln zählt ab heute neu.'
-          : 'Gilt ab heute. Ein Bröckeln zählt ab heute neu.'
-        : undefined
+  const rhythmTip = rhythmChanged
+    ? block.visual === 'forming'
+      ? 'Gilt ab heute. Die Würfel bleiben, ein Wackeln zählt ab heute neu.'
+      : 'Gilt ab heute. Ein Bröckeln zählt ab heute neu.'
+    : undefined
+  const status = blockStatus(block, habit, today, formationDays)
 
   return (
     <>
-      <PanelHeader title={title} subtitle={blockStatus(block, habit, today, formationDays)} onBack={back} onClose={onClose} />
+      <PanelHeader
+        title={title}
+        subtitle={
+          <span className="flex items-center gap-2">
+            <span className={status.warn ? 'font-semibold text-brick' : ''}>{status.short}</span>
+            {status.detail && <Tip content={status.detail} label={`${status.short} – Details`} />}
+          </span>
+        }
+        onBack={back}
+        onClose={onClose}
+      />
       <div className="mt-4 grid gap-4">
         <BlockPreview
           block={{ ...block, color: draft.color, level: isAnchor ? 0 : 1, visual: block.visual === 'crumbling' ? 'solid' : block.visual }}
         />
-        <BlockFields draft={draft} onChange={setDraft} rhythm={isAnchor ? undefined : { hint: rhythmHint }} onSubmit={save} />
+        <BlockFields
+          draft={draft}
+          onChange={setDraft}
+          rhythm={isAnchor ? undefined : { tip: rhythmTip, note: rhythm === null ? 'Wähle mindestens einen Tag.' : undefined }}
+          onSubmit={save}
+        />
         <PixelButton variant="go" disabled={!valid} onClick={save} className="h-12 text-[17px] font-semibold text-paper">
           Speichern
         </PixelButton>
@@ -169,19 +182,21 @@ export function EditBlockView({ towerId, habitId, onNavigate, onClose }: ViewPro
 
       <Section title="Entfernen">
         {isAnchor ? (
-          <p className="text-[14px] leading-snug text-ink-soft">Der Anker trägt den Turm und bleibt immer stehen. Um ihn loszuwerden, lösche den ganzen Turm.</p>
+          <SettingRow label="Abbauen" hint="Der Anker trägt den Turm und bleibt immer stehen. Um ihn loszuwerden, lösche den ganzen Turm.">
+            <ConfirmButton danger disabled icon={RUBBLE} label="Anker abbauen geht nicht" onConfirm={() => {}} />
+          </SettingRow>
         ) : discardable ? (
           <SettingRow label="Löschen" hint="Heute gestapelt – verschwindet spurlos, ohne Schutthaufen. Praktisch bei einem Tippfehler: löschen und neu stapeln.">
             <ConfirmButton
               danger
+              icon={TRASH}
+              label={`${title} löschen`}
               onConfirm={() => {
                 actions.discardBlock(habitId, today)
                 actions.showToast(`${title} gelöscht.`)
                 back()
               }}
-            >
-              Löschen
-            </ConfirmButton>
+            />
           </SettingRow>
         ) : (
           <SettingRow
@@ -194,14 +209,14 @@ export function EditBlockView({ towerId, habitId, onNavigate, onClose }: ViewPro
           >
             <ConfirmButton
               danger
+              icon={RUBBLE}
+              label={`${title} abbauen`}
               onConfirm={() => {
                 actions.removeBlock(habitId, today)
                 actions.showToast(`${title} liegt auf dem Schutthaufen.`)
                 back()
               }}
-            >
-              Abbauen
-            </ConfirmButton>
+            />
           </SettingRow>
         )}
       </Section>
@@ -227,36 +242,54 @@ function rhythmPlan(draft: Rhythm, start: ISODate, formationDays: number) {
   }
 }
 
-/** Untertitel: Zustand des Blocks in einem Satz – mit Rhythmus samt Ruhetag und nächstem Termin. */
-function blockStatus(block: BlockVM, habit: Habit, today: ISODate, formationDays: number): string {
+/**
+ * Untertitel: Zustand des Blocks kurz (`short`), die Erklärung samt Rhythmus, Ruhetag und nächstem Termin
+ * hinter dem ⓘ (`detail`). `warn`: Es kann etwas verloren gehen.
+ */
+function blockStatus(block: BlockVM, habit: Habit, today: ISODate, formationDays: number): { short: string; detail?: string; warn?: boolean } {
   const next = block.nextDue ? comingDay(block.nextDue, today) : 'heute'
   const rhythmic = block.nextDue !== undefined || block.prevDue !== undefined
+  const stones = `${block.stones}/${formationDays}`
   switch (block.visual) {
     case 'anchor':
-      return 'Anker – bricht nie und zerfällt nie.'
+      return { short: 'Anker', detail: 'Der Anker trägt den Turm – er bricht nie und zerfällt nie.' }
     case 'forming':
       if (block.upcoming) {
-        return rhythmic
-          ? `Geist · startet morgen, erster Termin ${next} (${block.stones} von ${formationDays})`
-          : `Geist · startet morgen – ab dann zählt jeder Tag (${block.stones} von ${formationDays})`
+        return {
+          short: `Geist · ${stones}`,
+          detail: rhythmic ? `Startet morgen, erster Termin ${next}.` : 'Startet morgen – ab dann zählt jeder Tag.',
+        }
       }
       if (block.wobbling) {
-        return `Wackelt – ${missedDay(block.prevDue, today)} verpasst, ${block.rest ? next : 'heute'} erledigen! (${rhythmic ? '' : 'Tag '}${block.stones} von ${formationDays})`
+        return {
+          short: `Wackelt · ${stones}`,
+          detail: `${capitalize(missedDay(block.prevDue, today))} verpasst – ${block.rest ? next : 'heute'} erledigen, sonst bricht er weg.`,
+          warn: true,
+        }
       }
-      if (block.rest) return `Geist · Ruhetag, wieder ${next} dran (${block.stones} von ${formationDays})`
-      return rhythmic
-        ? `Geist · ${block.stones} von ${formationDays} · +${block.stonesPerCheck ?? 1} je Häkchen`
-        : `Geist · Tag ${block.stones} von ${formationDays}`
+      if (block.rest) return { short: `Geist · ${stones}`, detail: `Ruhetag – wieder ${next} dran.` }
+      return {
+        short: `Geist · ${stones}`,
+        detail: rhythmic
+          ? `+${block.stonesPerCheck ?? 1} Würfel je Häkchen – bei ${formationDays} ist er fest.`
+          : `Jeder erledigte Tag bringt einen Würfel – bei ${formationDays} ist er fest.`,
+      }
     case 'crumbling':
       if (!rhythmic) {
-        return `Bröckelt – ${block.skips} Tage in Folge nicht erledigt. ${block.fallIn === 1 ? 'Fehlt er heute, fällt er morgen ab.' : 'Erledige ihn heute, dann steht er wieder.'}`
+        return {
+          short: 'Bröckelt',
+          detail: `${block.skips} Tage in Folge nicht erledigt. ${block.fallIn === 1 ? 'Fehlt er heute, fällt er morgen ab.' : 'Erledige ihn heute, dann steht er wieder.'}`,
+          warn: true,
+        }
       }
-      return `Bröckelt – ${block.skips}× in Folge verpasst. ${
-        !block.rest && block.fallIn === 1 ? 'Fehlt er heute, fällt er morgen ab.' : `${capitalize(next)} erledigen, dann steht er wieder.`
-      }`
+      return {
+        short: 'Bröckelt',
+        detail: `${block.skips}× in Folge verpasst. ${!block.rest && block.fallIn === 1 ? 'Fehlt er heute, fällt er morgen ab.' : `${capitalize(next)} erledigen, dann steht er wieder.`}`,
+        warn: true,
+      }
     case 'solid':
-      if (block.skips) return `Zuletzt nicht erledigt – fehlt er ${block.rest ? next : 'heute'} wieder, bröckelt er.`
-      if (block.rest) return `Ruhetag – wieder ${next} dran.`
-      return habit.formation?.solidifiedOn ? `Verfestigt ${relativeDay(habit.formation.solidifiedOn, today)}` : 'Verfestigt'
+      if (block.skips) return { short: 'Zuletzt verpasst', detail: `Fehlt er ${block.rest ? next : 'heute'} wieder, bröckelt er.` }
+      if (block.rest) return { short: 'Ruhetag', detail: `Wieder ${next} dran.` }
+      return { short: habit.formation?.solidifiedOn ? `Verfestigt ${relativeDay(habit.formation.solidifiedOn, today)}` : 'Verfestigt' }
   }
 }

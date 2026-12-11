@@ -30,10 +30,7 @@ export function CheckAction({ onDone }: { onDone: () => void }) {
           )}
         </AnimatePresence>
       </span>
-      <span>
-        <span className="block text-[21px] leading-tight font-semibold">{checked ? 'Erledigt!' : 'Abhaken'}</span>
-        <span className="block text-[14px] text-ink-soft">{checked ? 'Nächster Block kommt …' : 'Tippen, wenn du es gemacht hast'}</span>
-      </span>
+      <span className="text-[21px] leading-tight font-semibold">{checked ? 'Erledigt!' : 'Abhaken'}</span>
     </button>
   )
 }

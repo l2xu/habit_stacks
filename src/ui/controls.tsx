@@ -1,12 +1,22 @@
 import { useId, type ReactNode } from 'react'
 import { PixelButton } from './PixelButton'
+import { Tip } from './Tip'
 
-/** Kleine Überschrift über einem Feld oder Abschnitt. */
-export function FieldLabel({ children, htmlFor }: { children: ReactNode; htmlFor?: string }) {
-  return (
+const tipLabel = (label: ReactNode) => (typeof label === 'string' ? `Info: ${label}` : undefined)
+
+/** Kleine Überschrift über einem Feld oder Abschnitt; `tip` erklärt sie hinter einem ⓘ. */
+export function FieldLabel({ children, htmlFor, tip }: { children: ReactNode; htmlFor?: string; tip?: ReactNode }) {
+  const label = (
     <label htmlFor={htmlFor} className="block text-[12px] leading-none font-bold tracking-wide text-ink-soft uppercase">
       {children}
     </label>
+  )
+  if (!tip) return label
+  return (
+    <div className="flex items-center gap-1.5">
+      {label}
+      <Tip content={tip} label={tipLabel(children)} />
+    </div>
   )
 }
 
@@ -16,17 +26,20 @@ interface TextFieldProps {
   onChange: (value: string) => void
   placeholder?: string
   maxLength?: number
-  hint?: ReactNode
+  /** Erklärung hinter einem ⓘ neben der Beschriftung. */
+  tip?: ReactNode
   onEnter?: () => void
   onBlur?: () => void
 }
 
 /** Textfeld im Pixel-Rahmen. Schrift ≥ 16 px, sonst zoomt iOS beim Antippen hinein. */
-export function TextField({ label, value, onChange, placeholder, maxLength = 40, hint, onEnter, onBlur }: TextFieldProps) {
+export function TextField({ label, value, onChange, placeholder, maxLength = 40, tip, onEnter, onBlur }: TextFieldProps) {
   const id = useId()
   return (
     <div>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <FieldLabel htmlFor={id} tip={tip}>
+        {label}
+      </FieldLabel>
       <div className="px-frame px-white px-field mt-1.5">
         <input
           id={id}
@@ -45,7 +58,6 @@ export function TextField({ label, value, onChange, placeholder, maxLength = 40,
           className="block h-11 w-full bg-transparent px-3 text-[17px] font-medium outline-none placeholder:text-ink-soft/55"
         />
       </div>
-      {hint && <p className="mt-1 text-[13px] leading-snug text-ink-soft">{hint}</p>}
     </div>
   )
 }
@@ -138,24 +150,39 @@ export function TimeField({ label, value, onChange }: { label: string; value: st
   )
 }
 
+interface SettingRowProps {
+  label: ReactNode
+  /** Erklärung hinter einem ⓘ neben der Beschriftung. */
+  hint?: ReactNode
+  /** Kurzer Zusatz, der sichtbar bleiben muss (z. B. eine Warnung vor dem Bestätigen). */
+  note?: ReactNode
+  children: ReactNode
+}
+
 /** Zeile mit Beschriftung links und Bedienelement rechts. */
-export function SettingRow({ label, hint, children }: { label: ReactNode; hint?: ReactNode; children: ReactNode }) {
+export function SettingRow({ label, hint, note, children }: SettingRowProps) {
   return (
-    <div className="flex items-center justify-between gap-3">
+    <div className="flex min-h-11 items-center justify-between gap-3">
       <div className="min-w-0">
-        <p className="text-[16px] leading-tight font-semibold">{label}</p>
-        {hint && <p className="text-[13px] leading-snug text-ink-soft">{hint}</p>}
+        <p className="flex items-center gap-2 text-[16px] leading-tight font-semibold">
+          {label}
+          {hint && <Tip content={hint} label={tipLabel(label)} />}
+        </p>
+        {note && <p className="mt-0.5 text-[13px] leading-snug text-ink-soft">{note}</p>}
       </div>
       {children}
     </div>
   )
 }
 
-/** Abschnitt mit gestrichelter Trennlinie und kleiner Überschrift. */
-export function Section({ title, children }: { title: ReactNode; children: ReactNode }) {
+/** Abschnitt mit gestrichelter Trennlinie und kleiner Überschrift; `tip` erklärt ihn hinter einem ⓘ. */
+export function Section({ title, tip, children }: { title: ReactNode; tip?: ReactNode; children: ReactNode }) {
   return (
     <section className="mt-4 border-t-2 border-dashed border-ink/25 pt-3">
-      <h3 className="text-[12px] leading-none font-bold tracking-wide text-ink-soft uppercase">{title}</h3>
+      <h3 className="flex items-center gap-1.5 text-[12px] leading-none font-bold tracking-wide text-ink-soft uppercase">
+        {title}
+        {tip && <Tip content={tip} label={tipLabel(title)} />}
+      </h3>
       <div className="mt-3 grid gap-3">{children}</div>
     </section>
   )

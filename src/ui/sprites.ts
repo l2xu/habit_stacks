@@ -124,20 +124,52 @@ export const WARN: PixelSprite = {
   colors: { o: '#7a3e2c', y: '#ecc35c' },
 }
 
-/** Bleistift für "Bearbeiten"; Radiergummi in Ziegelrot. */
-export const PENCIL: PixelSprite = {
+/** Info-Punkt für Tooltips: Kreis mit ausgespartem „i“. */
+export const INFO: PixelSprite = {
   grid: [
-    '.......oo',
-    '......ooo',
-    '.....Xoo.',
-    '....XXX..',
-    '...XXX...',
-    '..XXX....',
-    '.XXX.....',
-    '.XX......',
-    'X........',
+    '..XXXXX..',
+    '.XXXXXXX.',
+    'XXXX.XXXX',
+    'XXXXXXXXX',
+    'XXX..XXXX',
+    'XXXX.XXXX',
+    'XXXX.XXXX',
+    '.XX...XX.',
+    '..XXXXX..',
   ],
-  colors: { X: '#2f3833', o: '#c9633a' },
+  colors: { X: '#5f695d' },
+}
+
+/** Kalender: Streak-Verlauf und Rhythmus. */
+export const CALENDAR: PixelSprite = {
+  grid: [
+    '.X.....X.',
+    'XXXXXXXXX',
+    'XXXXXXXXX',
+    'X.......X',
+    'X.X.X.X.X',
+    'X.......X',
+    'X.X.X.X.X',
+    'X.......X',
+    'XXXXXXXXX',
+  ],
+  colors: { X: '#2f3833' },
+}
+
+/** Mülleimer: Löschen. */
+export const TRASH: PixelSprite = {
+  grid: [
+    '...XXX...',
+    'XXXXXXXXX',
+    '.........',
+    '.XXXXXXX.',
+    '.X.X.X.X.',
+    '.X.X.X.X.',
+    '.X.X.X.X.',
+    '.X.X.X.X.',
+    '..XXXXX..',
+  ],
+  colors: { X: '#2f3833' },
 }
 
 /** Pfeil nach oben; andere Richtungen per CSS-Rotation. */

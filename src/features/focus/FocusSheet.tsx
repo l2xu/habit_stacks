@@ -8,7 +8,7 @@ import { BlockThumb } from '@/features/world/BlockThumb'
 import { useToday } from '@/hooks/useToday'
 import { PixelButton } from '@/ui/PixelButton'
 import { PixelIcon } from '@/ui/PixelIcon'
-import { FLAME, SKIP, TROPHY } from '@/ui/sprites'
+import { FLAME, HOURGLASS, SKIP, TROPHY } from '@/ui/sprites'
 import { ChainStrip } from './ChainStrip'
 import { CheckAction } from './CheckAction'
 import { TimerAction } from './TimerAction'
@@ -87,18 +87,17 @@ function ActiveStep({ tower, session, now, onComplete, onSkip, onStartTimer, onP
       <div className="flex items-start gap-3">
         <BlockThumb color={block.color} size={52} />
         <div className="min-w-0 flex-1">
-          <p className="text-[13px] leading-none font-bold tracking-wide text-ink-soft uppercase">Jetzt aktiv:</p>
-          <h2 className="mt-1.5 text-[24px] leading-tight font-semibold">{plainTitle(block.title)}</h2>
+          <h2 className="text-[24px] leading-tight font-semibold">{plainTitle(block.title)}</h2>
           {block.visual === 'forming' &&
             (block.wobbling ? (
               <p className="mt-0.5 text-[14px] font-semibold text-brick">{capitalize(missedDay(block.prevDue, today))} verpasst – heute retten!</p>
-            ) : block.stonesPerCheck ? (
-              <p className="mt-0.5 text-[14px] text-ink-soft">
-                Verfestigung: {block.stones} von {block.formationTarget} · +{block.stonesPerCheck} Würfel
-              </p>
             ) : (
-              <p className="mt-0.5 text-[14px] text-ink-soft">
-                Verfestigung: Tag {block.stones} von {block.formationTarget}
+              <p className="mt-1 flex items-center gap-1.5 text-[14px] text-ink-soft" aria-label={`Verfestigung: ${block.stones} von ${block.formationTarget}`}>
+                <PixelIcon sprite={HOURGLASS} px={1.5} />
+                <span className="font-micro text-[12px] leading-none tabular-nums">
+                  {block.stones}/{block.formationTarget}
+                </span>
+                {block.stonesPerCheck && <span>· +{block.stonesPerCheck} je Häkchen</span>}
               </p>
             ))}
           {fallsIfSkipped(block) ? (

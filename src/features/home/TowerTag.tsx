@@ -11,7 +11,7 @@ interface TowerTagProps {
   cs: MotionValue<number>
   w: number
   h: number
-  /** overview: Namensschild mit Höhe und Status; open: nur „Heute retten!“; hidden: nichts. */
+  /** overview: Namensschild mit Höhe (↑ Blöcke) und Status; open: nur „Heute retten!“; hidden: nichts. */
   mode: 'overview' | 'open' | 'hidden'
   /** Platz bis zum Nachbarschild in Bühnen-Pixeln – längere Namen brechen um. */
   maxWidth: number
@@ -70,9 +70,9 @@ export function TowerTag({ placed, cx, cy, cs, w, h, mode, maxWidth, onStack }: 
                   {tower.name}
                 </span>
               </span>
-              <span className="flex items-center gap-[3px] font-micro text-[9px] leading-none text-ink-soft">
+              <span className="flex items-center gap-[3px] font-micro text-[10px] leading-none text-ink-soft">
                 <PixelIcon sprite={ARROW} px={1} colors={{ X: '#5f695d' }} />
-                {n} {n === 1 ? 'Block' : 'Blöcke'}
+                {n}
               </span>
             </motion.span>
           )}

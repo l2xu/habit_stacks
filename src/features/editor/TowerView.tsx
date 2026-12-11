@@ -11,11 +11,13 @@ import { useTowerVM } from '@/store/selectors'
 import { useAppStore } from '@/store/useAppStore'
 import { ConfirmButton } from '@/ui/ConfirmButton'
 import { FieldLabel, Section, SettingRow, TextField } from '@/ui/controls'
+import { IconButton } from '@/ui/IconButton'
 import { PanelHeader } from '@/ui/PanelHeader'
 import { PixelButton } from '@/ui/PixelButton'
 import { PixelIcon } from '@/ui/PixelIcon'
-import { ARROW, LOCK, PLUS, RUBBLE } from '@/ui/sprites'
-import { actionLabel, dueShort, plainTitle, rhythmLabel, TOWER_NAME_MAX, type EditorRoute } from './blockDraft'
+import { ARROW, CALENDAR, HOURGLASS, LOCK, PAUSE, PLAY, PLUS, RUBBLE, TRASH, type PixelSprite } from '@/ui/sprites'
+import { Tip } from '@/ui/Tip'
+import { dueShort, plainTitle, rhythmLabel, TOWER_NAME_MAX, type EditorRoute } from './blockDraft'
 
 interface TowerViewProps {
   towerId: ID
@@ -72,7 +74,7 @@ export function TowerView({ towerId, onNavigate, onClose }: TowerViewProps) {
 
   return (
     <>
-      <PanelHeader title={vm.name} subtitle="Turm bearbeiten" onClose={onClose} />
+      <PanelHeader title={vm.name} onClose={onClose} />
 
       <div className="mt-4">
         <TextField
@@ -96,12 +98,17 @@ export function TowerView({ towerId, onNavigate, onClose }: TowerViewProps) {
             className="mt-1.5 h-12 w-full gap-2 text-[16px] font-semibold text-paper"
           >
             <PixelIcon sprite={PLUS} px={1.5} colors={{ X: '#f4f2e8' }} />
-            Neuen Block oben draufstapeln
+            Block stapeln
           </PixelButton>
         ) : (
           ghost && (
-            <p className="mt-1.5 px-frame px-gold px-3 py-2 text-[14px] leading-snug">
-              „{plainTitle(ghost.title)}“ verfestigt sich noch. Danach passt der nächste Block drauf – immer eine neue Gewohnheit nach der anderen.
+            <p className="px-frame px-gold mt-1.5 flex items-center gap-2.5 py-2 pr-2 pl-3 text-[14px] leading-snug">
+              <PixelIcon sprite={HOURGLASS} px={1.5} className="shrink-0" />
+              <span className="min-w-0 flex-1 truncate">„{plainTitle(ghost.title)}“ verfestigt sich</span>
+              <Tip
+                label="Warum kann ich nichts stapeln?"
+                content="Erst wenn der Geist fest ist, passt der nächste Block drauf – immer eine neue Gewohnheit nach der anderen."
+              />
             </p>
           )
         )}
@@ -128,15 +135,12 @@ export function TowerView({ towerId, onNavigate, onClose }: TowerViewProps) {
       <button
         type="button"
         onClick={() => onNavigate({ kind: 'rubble', towerId })}
+        aria-label={`Schutthaufen: ${vm.lost.length === 0 ? 'leer' : `${vm.lost.length} ${vm.lost.length === 1 ? 'Block' : 'Blöcke'}`}`}
         className="px-frame px-button mt-4 flex w-full items-center gap-3 py-2.5 pr-3 pl-3.5 text-left"
       >
         <PixelIcon sprite={RUBBLE} px={2.5} />
-        <span className="min-w-0 flex-1">
-          <span className="block text-[16px] leading-tight font-semibold">Schutthaufen</span>
-          <span className="block text-[13px] leading-snug text-ink-soft">
-            {vm.lost.length === 0 ? 'Leer – noch nichts verloren.' : `${vm.lost.length} ${vm.lost.length === 1 ? 'Block' : 'Blöcke'}, neu stapeln möglich`}
-          </span>
-        </span>
+        <span className="min-w-0 flex-1 text-[16px] leading-tight font-semibold">Schutthaufen</span>
+        <span className={`font-micro text-[14px] leading-none tabular-nums ${vm.lost.length === 0 ? 'text-ink-soft' : ''}`}>{vm.lost.length}</span>
         <PixelIcon sprite={ARROW} px={2} className="rotate-90" />
       </button>
 
@@ -144,39 +148,44 @@ export function TowerView({ towerId, onNavigate, onClose }: TowerViewProps) {
 
       <Section title="Turm">
         {s.towerOrder.length > 1 && (
-          <SettingRow label="Platz auf der Insel" hint={`${position + 1} von ${s.towerOrder.length}`}>
-            <div className="flex gap-1.5">
-              <PixelButton aria-label="Nach links" disabled={position === 0} onClick={() => actions.moveTower(towerId, -1)} className="size-11">
-                <PixelIcon sprite={ARROW} px={2} className="-rotate-90" />
-              </PixelButton>
-              <PixelButton
-                aria-label="Nach rechts"
+          <SettingRow label="Platz auf der Insel">
+            <div className="flex items-center gap-1.5">
+              <IconButton
+                icon={ARROW}
+                iconClassName="-rotate-90"
+                label="Nach links"
+                disabled={position === 0}
+                onClick={() => actions.moveTower(towerId, -1)}
+              />
+              <span className="min-w-9 text-center font-micro text-[12px] leading-none tabular-nums" aria-label={`Platz ${position + 1} von ${s.towerOrder.length}`}>
+                {position + 1}/{s.towerOrder.length}
+              </span>
+              <IconButton
+                icon={ARROW}
+                iconClassName="rotate-90"
+                label="Nach rechts"
                 disabled={position === s.towerOrder.length - 1}
                 onClick={() => actions.moveTower(towerId, 1)}
-                className="size-11"
-              >
-                <PixelIcon sprite={ARROW} px={2} className="rotate-90" />
-              </PixelButton>
+              />
             </div>
           </SettingRow>
         )}
-        <SettingRow
-          label="Pausieren"
-          hint="Für Urlaub und Co.: Der Turm ruht mit Schloss auf der Insel, nichts geht verloren. Bis zum Fortsetzen ist er gesperrt."
-        >
-          <PixelButton
+        <SettingRow label="Pausieren" hint="Für Urlaub und Co.: Der Turm ruht mit Schloss auf der Insel, nichts geht verloren. Bis zum Fortsetzen ist er gesperrt.">
+          <IconButton
+            icon={PAUSE}
+            label={`${vm.name} pausieren`}
+            tip="Pausieren"
             onClick={() => {
               actions.pauseTower(towerId, today)
               actions.showToast(`${vm.name} ist pausiert.`)
             }}
-            className="h-10 w-28 shrink-0 text-[15px] font-semibold"
-          >
-            Pausieren
-          </PixelButton>
+          />
         </SettingRow>
         <SettingRow label="Turm löschen" hint="Mit allen Blöcken, dem Schutthaufen und der Historie. Lässt sich nicht rückgängig machen.">
           <ConfirmButton
             danger
+            icon={TRASH}
+            label={`${vm.name} löschen`}
             disabled={!!deleted}
             onConfirm={() => {
               setDeleted({ vm, s })
@@ -184,9 +193,7 @@ export function TowerView({ towerId, onNavigate, onClose }: TowerViewProps) {
               actions.showToast(`${vm.name} gelöscht.`)
               onClose()
             }}
-          >
-            Löschen
-          </ConfirmButton>
+          />
         </SettingRow>
       </Section>
     </>
@@ -205,15 +212,15 @@ interface PausedTowerViewProps {
 function PausedTowerView({ vm, habits, today, onResume, onClose }: PausedTowerViewProps) {
   return (
     <>
-      <PanelHeader title={vm.name} subtitle={vm.pausedSince ? pausedLabel(vm.pausedSince, today) : undefined} onClose={onClose} />
+      <PanelHeader title={vm.name} onClose={onClose} />
 
-      <div className="mt-4 px-frame flex items-center gap-3 py-3 pr-3 pl-3.5">
-        <PixelIcon sprite={LOCK} px={3} className="shrink-0" />
-        <p className="min-w-0 flex-1 text-[14px] leading-snug">
-          Nichts bröckelt, nichts bricht weg. Bearbeiten und Abhaken gehen erst wieder nach dem Fortsetzen.
-        </p>
+      <div className="px-frame mt-4 flex items-center gap-3 py-2.5 pr-3 pl-3.5">
+        <PixelIcon sprite={LOCK} px={2.5} className="shrink-0" />
+        <p className="min-w-0 flex-1 text-[15px] leading-snug font-semibold">{vm.pausedSince ? pausedLabel(vm.pausedSince, today) : 'Pausiert'}</p>
+        <Tip content="Nichts bröckelt, nichts bricht weg. Bearbeiten und Abhaken gehen erst wieder nach dem Fortsetzen." label="Info: Pausiert" />
       </div>
-      <PixelButton variant="go" onClick={onResume} className="mt-2 h-12 w-full text-[17px] font-semibold text-paper">
+      <PixelButton variant="go" onClick={onResume} className="mt-2 h-12 w-full gap-2 text-[17px] font-semibold text-paper">
+        <PixelIcon sprite={PLAY} px={2} />
         Fortsetzen
       </PixelButton>
 
@@ -230,22 +237,28 @@ function PausedTowerView({ vm, habits, today, onResume, onClose }: PausedTowerVi
   )
 }
 
-/** Kurzer Zustand unter dem Titel. Mit Rhythmus: Rhythmus bzw. Ruhetag mit nächstem Termin („Ruhetag bis Do“). */
-function blockStatus(b: BlockVM, habit: Habit, today: ISODate): string {
-  const rhythm = b.nextDue !== undefined || b.prevDue !== undefined ? rhythmLabel(rhythmOn(habit, b.nextDue ?? today)) : null
-  const when = b.rest && b.nextDue ? `Ruhetag bis ${dueShort(b.nextDue, today)}` : rhythm
-  const withRhythm = (text: string) => (when ? `${text} · ${when}` : text)
+/** Kurzer Zustand: „Anker“, „Geist · 17/28“, „Bröckelt · 2×“ … – rot, wenn etwas verloren gehen kann. */
+function blockState(b: BlockVM): { text: string; warn?: boolean } {
   switch (b.visual) {
     case 'anchor':
-      return `Anker · ${actionLabel(habit.action)}`
+      return { text: 'Anker' }
     case 'forming':
-      if (b.upcoming) return withRhythm('Geist · startet morgen')
-      return withRhythm(b.wobbling ? `Wackelt · ${b.stones}/${b.formationTarget}` : `Geist · ${b.stones}/${b.formationTarget}${rhythm ? '' : ' Tage'}`)
+      if (b.upcoming) return { text: 'Geist · ab morgen' }
+      return b.wobbling ? { text: `Wackelt · ${b.stones}/${b.formationTarget}`, warn: true } : { text: `Geist · ${b.stones}/${b.formationTarget}` }
     case 'crumbling':
-      return withRhythm(`Bröckelt · ${b.skips}× ${rhythm ? 'verpasst' : 'nicht erledigt'}`)
+      return { text: `Bröckelt · ${b.skips}×`, warn: true }
     case 'solid':
-      return withRhythm(b.skips ? `${actionLabel(habit.action)} · ${b.skips}× nicht erledigt` : actionLabel(habit.action))
+      return { text: b.skips ? `Fest · ${b.skips}× verpasst` : 'Fest' }
   }
+}
+
+/** Zusätze mit Icon: Timer-Dauer und Rhythmus bzw. Ruhetag. „Abhaken“ und „täglich“ sind der Normalfall und fehlen. */
+function blockExtras(b: BlockVM, habit: Habit, today: ISODate): { icon: PixelSprite; text: string }[] {
+  const extras: { icon: PixelSprite; text: string }[] = []
+  if (habit.action.kind === 'timer') extras.push({ icon: HOURGLASS, text: `${Math.round(habit.action.durationSec / 60)} Min.` })
+  if (b.rest && b.nextDue) extras.push({ icon: CALENDAR, text: `Ruhetag bis ${dueShort(b.nextDue, today)}` })
+  else if (b.nextDue !== undefined || b.prevDue !== undefined) extras.push({ icon: CALENDAR, text: rhythmLabel(rhythmOn(habit, b.nextDue ?? today)) })
+  return extras
 }
 
 interface BlockRowProps {
@@ -262,15 +275,20 @@ interface BlockRowProps {
 function BlockRow({ block, habit, sortable, canUp, canDown, onMove, onOpen }: BlockRowProps) {
   const today = useToday()
   const title = plainTitle(block.title)
+  const state = blockState(block)
   const content = (
     <>
       <BlockThumb color={block.color} size={36} className={block.visual === 'forming' ? 'opacity-55' : ''} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[16px] leading-tight font-semibold">{title}</span>
-        <span
-          className={`block truncate text-[13px] leading-tight ${block.visual === 'crumbling' || block.wobbling ? 'font-semibold text-brick' : 'text-ink-soft'}`}
-        >
-          {blockStatus(block, habit, today)}
+        <span className="mt-0.5 flex min-w-0 items-center gap-2.5 text-[13px] leading-tight text-ink-soft">
+          <span className={`shrink-0 ${state.warn ? 'font-semibold text-brick' : ''}`}>{state.text}</span>
+          {blockExtras(block, habit, today).map((x) => (
+            <span key={x.text} className="flex min-w-0 items-center gap-1">
+              <PixelIcon sprite={x.icon} px={1} colors={{ X: '#5f695d' }} className="shrink-0" />
+              <span className="truncate">{x.text}</span>
+            </span>
+          ))}
         </span>
       </span>
     </>
@@ -287,12 +305,17 @@ function BlockRow({ block, habit, sortable, canUp, canDown, onMove, onOpen }: Bl
       )}
       {sortable && (
         <>
-          <PixelButton aria-label={`${title} nach oben`} disabled={!canUp} onClick={() => onMove?.(1)} className="size-10">
-            <PixelIcon sprite={ARROW} px={1.5} />
-          </PixelButton>
-          <PixelButton aria-label={`${title} nach unten`} disabled={!canDown} onClick={() => onMove?.(-1)} className="size-10">
-            <PixelIcon sprite={ARROW} px={1.5} className="rotate-180" />
-          </PixelButton>
+          <IconButton icon={ARROW} px={1.5} label={`${title} nach oben`} tip="Nach oben" disabled={!canUp} onClick={() => onMove?.(1)} className="size-10" />
+          <IconButton
+            icon={ARROW}
+            px={1.5}
+            iconClassName="rotate-180"
+            label={`${title} nach unten`}
+            tip="Nach unten"
+            disabled={!canDown}
+            onClick={() => onMove?.(-1)}
+            className="size-10"
+          />
         </>
       )}
     </li>

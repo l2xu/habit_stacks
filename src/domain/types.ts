@@ -174,8 +174,6 @@ export interface RulesConfig {
   maxFormingPerTower: number
   /** Gedächtnis-Bonus: Würfel, mit denen ein früher verfestigter Block beim Neu-Stapeln startet. */
   restackHeadStart: number
-  /** So viele vergangene Tage (bis gestern) lassen sich nachträglich abhaken oder korrigieren (`domain/retro.ts`). */
-  editableDays: number
 }
 
 // ───────────────────────────── Logs ─────────────────────────────
@@ -189,7 +187,7 @@ export interface HabitLog {
   completedAt: ISODateTime
   /** Timer-Habits: tatsächlich gelaufene Sekunden (höchstens die Zieldauer). */
   durationSec?: number
-  /** retro: nachträglich im Streak-Verlauf eingetragen (`completedAt` = Zeitpunkt des Nachtragens). */
+  /** retro: in älteren Versionen nachträglich im Streak-Verlauf eingetragen – das Nachtragen gibt es nicht mehr. */
   source: 'focus' | 'quick' | 'retro'
   sessionId?: ID
 }

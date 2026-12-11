@@ -6,6 +6,9 @@ import { useToday } from '@/hooks/useToday'
 import { useAppStore } from '@/store/useAppStore'
 import { Section, SettingRow, TimeField, Toggle } from '@/ui/controls'
 import { PixelButton } from '@/ui/PixelButton'
+import { PixelIcon } from '@/ui/PixelIcon'
+import { INFO } from '@/ui/sprites'
+import { Tip } from '@/ui/Tip'
 import { planPushes } from './plan'
 import { pushStatusText, usePush } from './push'
 
@@ -72,18 +75,27 @@ export function TowerNotifySection({ towerId }: { towerId: ID }) {
       </SettingRow>
       {on && (
         <>
-          <SettingRow label="Uhrzeit" hint="Für beides – höchstens eine Nachricht am Tag.">
+          <SettingRow
+            label="Uhrzeit"
+            hint="Für beides – höchstens eine Nachricht am Tag."
+            note={
+              next ? (
+                // Vorschau: genau der Text, den der Server bekommt.
+                <Tip
+                  content={next.body.replaceAll('\n', ' ')}
+                  label={`Nächste Nachricht ${next.when} – Text ansehen`}
+                  className="inline-flex cursor-help items-center gap-1.5 text-left outline-none focus-visible:outline-2 focus-visible:outline-focus"
+                >
+                  Nächste: {next.when}
+                  <PixelIcon sprite={INFO} px={1} />
+                </Tip>
+              ) : (
+                'Gerade nichts geplant – alles sicher.'
+              )
+            }
+          >
             <TimeField label="Uhrzeit der Benachrichtigung" value={notify.time} onChange={(time) => setTowerNotify(towerId, { ...notify, time })} />
           </SettingRow>
-          <p className="text-[13px] leading-snug text-ink-soft">
-            {next ? (
-              <>
-                Nächste Nachricht {next.when}: <span className="text-ink">{next.body.replaceAll('\n', ' ')}</span>
-              </>
-            ) : (
-              'Gerade ist nichts geplant – alles sicher.'
-            )}
-          </p>
         </>
       )}
     </Section>

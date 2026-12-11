@@ -10,6 +10,7 @@ import { PixelButton } from '@/ui/PixelButton'
 import { PixelIcon } from '@/ui/PixelIcon'
 import { COFFEE, GAMEPAD, GLOBE, OCTOCAT, type PixelSprite } from '@/ui/sprites'
 import { UpdateNotice } from '@/features/update/UpdateNotice'
+import { HoverTip } from '@/ui/Tip'
 import { DataSection } from './DataSection'
 
 /** Spielraum für die Tagesgrenze: Mitternacht bis 6 Uhr morgens. */
@@ -54,29 +55,26 @@ export function SettingsPanel({ onClose, onDev }: { onClose: () => void; onDev?:
 const LINKS: { label: string; href: string; icon: PixelSprite }[] = [
   { label: 'Website', href: 'https://lukasweihrauch.de/', icon: GLOBE },
   { label: 'GitHub', href: 'https://github.com/l2xu', icon: OCTOCAT },
-  { label: 'Quellcode auf GitHub', href: 'https://github.com/l2xu/habit_stacks', icon: OCTOCAT },
-  { label: 'Feedback auf Discord', href: 'https://discord.com/invite/9pFXzs6XRK', icon: GAMEPAD },
-  { label: 'Unterstützen auf Ko-fi', href: 'https://ko-fi.com/lukasweihrauch', icon: COFFEE },
+  { label: 'Quellcode', href: 'https://github.com/l2xu/habit_stacks', icon: OCTOCAT },
+  { label: 'Feedback', href: 'https://discord.com/invite/9pFXzs6XRK', icon: GAMEPAD },
+  { label: 'Ko-fi', href: 'https://ko-fi.com/lukasweihrauch', icon: COFFEE },
 ]
 
-/** "Meine Links": Website, GitHub, Repo, Discord und Ko-fi. Öffnen im Browser, nicht in der App. */
+/** "Meine Links": Website, GitHub, Repo, Discord und Ko-fi. Öffnen im Browser, nicht in der App; die Adresse im Tooltip. */
 function LinksSection() {
   return (
     <Section title="Meine Links">
-      <ul className="grid gap-2.5 text-[16px] leading-snug">
+      <ul className="grid grid-cols-2 gap-2 text-[15px] leading-tight font-semibold">
         {LINKS.map((l) => (
-          <li key={l.href}>
-            <a href={l.href} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3">
-              <span className="flex w-[22px] shrink-0 justify-center">
-                <PixelIcon sprite={l.icon} px={2} />
-              </span>
-              <span className="grid">
-                <span className="font-semibold">{l.label}</span>
-                <span className="text-[14px] text-ink-soft underline decoration-2 underline-offset-2">
-                  {l.href.replace(/^https:\/\//, '').replace(/\/$/, '')}
+          <li key={l.href} className="flex">
+            <HoverTip content={l.href.replace(/^https:\/\//, '').replace(/\/$/, '')}>
+              <a href={l.href} target="_blank" rel="noopener noreferrer" className="px-frame px-button flex min-h-11 flex-1 items-center gap-2.5 py-2 pr-2 pl-3">
+                <span className="flex w-[22px] shrink-0 justify-center">
+                  <PixelIcon sprite={l.icon} px={2} />
                 </span>
-              </span>
-            </a>
+                <span className="min-w-0">{l.label}</span>
+              </a>
+            </HoverTip>
           </li>
         ))}
       </ul>

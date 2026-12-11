@@ -147,6 +147,13 @@
     --frame-hi: #6e7a6e;
     --frame-lo: #4a544b;
   }
+  /* Tooltip-Blase: dunkel, damit sie sich vom Inhalt darunter abhebt. */
+  .px-tip {
+    --frame-ink: #232a26;
+    --frame-fill: #3e463b;
+    --frame-hi: #4f584c;
+    --frame-lo: #343b32;
+  }
 
   .px-button {
     cursor: pointer;

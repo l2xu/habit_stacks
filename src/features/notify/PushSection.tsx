@@ -2,6 +2,7 @@ import { useNow } from '@/hooks/useNow'
 import { useAppStore } from '@/store/useAppStore'
 import { Section, SettingRow } from '@/ui/controls'
 import { PixelButton } from '@/ui/PixelButton'
+import { Tip } from '@/ui/Tip'
 import { isNotifyOn } from './plan'
 import { pushStatusText, usePush } from './push'
 
@@ -17,6 +18,7 @@ export function PushSection() {
   const now = useNow(30_000)
 
   const server = push.server
+  const serverOk = !!server?.ok && server.cronAt !== null && now - server.cronAt <= CRON_STALE_MS
   const serverLine = !server
     ? null
     : !server.ok
@@ -26,22 +28,40 @@ export function PushSection() {
         : now - server.cronAt > CRON_STALE_MS
           ? `Push-Server erreichbar, aber der Cronjob lief zuletzt um ${TIME.format(server.cronAt)} – er sollte jede Minute laufen.`
           : `Push-Server erreichbar, Cronjob läuft (zuletzt ${TIME.format(server.cronAt)}).`
+  // Läuft alles, stehen die Details nur im Tooltip; Probleme bleiben sichtbar.
+  const details = [
+    push.status === 'on' && 'Der Push-Server kennt nur die geplanten Nachrichten (Turm, Uhrzeit, Text).',
+    serverOk && serverLine,
+    push.status === 'on' &&
+      push.synced &&
+      `Plan gesendet um ${TIME.format(push.synced.at)} · ${push.synced.items} ${push.synced.items === 1 ? 'Nachricht' : 'Nachrichten'} geplant.`,
+  ].filter(Boolean)
 
   return (
-    <Section title="Benachrichtigungen">
+    <Section
+      title="Benachrichtigungen"
+      tip="Erinnerung und Warnung stellst du pro Turm ein: Turm gedrückt halten → Benachrichtigungen."
+    >
       <div className="grid gap-1 text-[14px] leading-snug text-ink-soft">
-        <p>{pushStatusText(push.status)}</p>
-        <p>
-          {towers === 0
-            ? 'Erinnerung und Warnung stellst du pro Turm ein: Turm gedrückt halten → Benachrichtigungen.'
-            : `${towers} ${towers === 1 ? 'Turm meldet' : 'Türme melden'} sich. Ändern: Turm gedrückt halten → Benachrichtigungen.`}
+        <p className="flex items-center gap-2">
+          <span>
+            {pushStatusText(push.status)}
+            {towers > 0 && ` ${towers} ${towers === 1 ? 'Turm meldet' : 'Türme melden'} sich.`}
+          </span>
+          {details.length > 0 && (
+            <Tip
+              label="Push-Details"
+              content={
+                <span className="grid gap-1">
+                  {details.map((d) => (
+                    <span key={String(d)}>{d}</span>
+                  ))}
+                </span>
+              }
+            />
+          )}
         </p>
-        {serverLine && <p className={server?.ok && server.cronAt !== null && now - server.cronAt <= CRON_STALE_MS ? '' : 'font-semibold text-brick'}>{serverLine}</p>}
-        {push.status === 'on' && push.synced && (
-          <p>
-            Plan gesendet um {TIME.format(push.synced.at)} · {push.synced.items} {push.synced.items === 1 ? 'Nachricht' : 'Nachrichten'} geplant.
-          </p>
-        )}
+        {serverLine && !serverOk && <p className="font-semibold text-brick">{serverLine}</p>}
         {push.error && <p className="font-semibold text-brick">Fehler: {push.error}</p>}
       </div>
       {push.status === 'off' && (

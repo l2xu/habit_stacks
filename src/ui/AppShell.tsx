@@ -9,11 +9,13 @@ import { Toast } from './Toast'
  * fängt index.css ab (`display-mode: standalone`).
  * Auf großen Bildschirmen wird der Rahmen mittig als "Gerät" dargestellt.
  * overflow-clip statt -hidden: Der Rahmen lässt sich auch programmatisch nicht scrollen (z. B. per focus()).
+ * `data-shell`: Tooltips (`ui/Tip.tsx`) bleiben innerhalb dieses Rahmens.
  */
 export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="fixed inset-0 flex justify-center md:items-center md:py-6">
       <div
+        data-shell
         className="relative flex h-full w-full max-w-[440px] flex-col overflow-clip bg-haze md:h-[min(900px,100%)] md:shadow-[0_0_0_4px_var(--color-ink),8px_8px_0_4px_rgba(47,56,51,0.25)]"
       >
         {children}

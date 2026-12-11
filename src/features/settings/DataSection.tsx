@@ -7,6 +7,7 @@ import { useAppStore } from '@/store/useAppStore'
 import { ConfirmButton } from '@/ui/ConfirmButton'
 import { Section, SettingRow } from '@/ui/controls'
 import { PixelButton } from '@/ui/PixelButton'
+import { TRASH } from '@/ui/sprites'
 
 const TIME = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' })
 
@@ -48,20 +49,17 @@ export function DataSection({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Section title="Daten & Backup">
-      <div>
-        <p className="text-[14px] leading-snug text-ink-soft">
-          Alles bleibt auf diesem Gerät ({storage.driver}).
-          {storage.lastSavedAt && ` Zuletzt gespeichert um ${TIME.format(storage.lastSavedAt)}.`}
-        </p>
-        {storage.error && <p className="mt-1 text-[14px] font-semibold text-brick">{storage.error}</p>}
-      </div>
+    <Section
+      title="Daten & Backup"
+      tip={`Alles bleibt auf diesem Gerät (${storage.driver}).${storage.lastSavedAt ? ` Zuletzt gespeichert um ${TIME.format(storage.lastSavedAt)}.` : ''}`}
+    >
+      {storage.error && <p className="text-[14px] font-semibold text-brick">{storage.error}</p>}
       <SettingRow label="Backup exportieren" hint="Wähle im Speichern- oder Teilen-Dialog einen Ort für deine JSON-Datei. Falls nicht unterstützt, startet ein Download.">
         <PixelButton disabled={saving} onClick={() => void save()} className="h-10 w-28 shrink-0 text-[15px] font-semibold">
           {saving ? 'Bitte warten' : 'Export'}
         </PixelButton>
       </SettingRow>
-      <SettingRow label="Backup importieren" hint={pendingImport ? 'Ersetzt alle aktuellen Daten.' : 'Lädt eine zuvor exportierte Datei.'}>
+      <SettingRow label="Backup importieren" hint="Lädt eine zuvor exportierte Datei." note={pendingImport ? 'Ersetzt alle aktuellen Daten.' : undefined}>
         {pendingImport ? (
           <PixelButton variant="go" onClick={() => replace(pendingImport, 'Backup importiert.')} className="h-10 w-28 shrink-0 text-[15px] font-semibold text-paper">
             Ersetzen
@@ -73,10 +71,8 @@ export function DataSection({ onClose }: { onClose: () => void }) {
         )}
         <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={(e) => void onFile(e.target.files?.[0])} />
       </SettingRow>
-      <SettingRow label="Alles löschen" hint="Entfernt alle Türme, Logs und Einstellungen.">
-        <ConfirmButton danger onConfirm={() => replace(createEmptyState(), 'Alle Daten gelöscht.')}>
-          Löschen
-        </ConfirmButton>
+      <SettingRow label="Alles löschen" hint="Entfernt alle Türme, Logs und Einstellungen. Lässt sich nicht rückgängig machen.">
+        <ConfirmButton danger icon={TRASH} label="Alle Daten löschen" onConfirm={() => replace(createEmptyState(), 'Alle Daten gelöscht.')} />
       </SettingRow>
     </Section>
   )

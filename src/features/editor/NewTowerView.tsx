@@ -35,11 +35,20 @@ export function NewTowerView({ onCreated, onClose }: { onCreated: (towerId: ID) 
 
   return (
     <>
-      <PanelHeader title="Neuer Turm" subtitle="Jeder Turm steht auf einem Anker: einer Gewohnheit, die du schon jeden Tag machst." onClose={onClose} />
+      <PanelHeader title="Neuer Turm" onClose={onClose} />
       <div className="mt-4 grid gap-4">
         <TextField label="Name des Turms" value={name} onChange={setName} placeholder="z. B. Morgenroutine" maxLength={TOWER_NAME_MAX} />
         <BlockPreview block={{ id: 'preview', title: draft.title.trim() || 'Dein Anker', color: draft.color, visual: 'anchor', level: 0, doneToday: false }} />
-        <BlockFields draft={draft} onChange={setDraft} title={{ label: 'Anker', placeholder: 'z. B. Kaffee kochen' }} onSubmit={submit} />
+        <BlockFields
+          draft={draft}
+          onChange={setDraft}
+          title={{
+            label: 'Anker',
+            placeholder: 'z. B. Kaffee kochen',
+            tip: 'Jeder Turm steht auf einem Anker: einer Gewohnheit, die du schon jeden Tag machst. Darauf stapelst du neue.',
+          }}
+          onSubmit={submit}
+        />
         <PixelButton variant="go" disabled={!valid} onClick={submit} className="h-12 text-[17px] font-semibold text-paper">
           Turm bauen
         </PixelButton>
